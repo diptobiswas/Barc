@@ -39,7 +39,7 @@ On a 16 GiB M1 Pro, each run opened one synthetic page, built a list of links, r
 | 500 links · summed process RSS | 187.05 MiB | 896.16 MiB |
 | App bundle | 56.99 MiB | 459.47 MiB |
 
-Page work runs from the local frame request to receipt of its JavaScript result. It excludes launch and does not measure when the page became visible. RSS sums processes 1.25 seconds after the result and can double-count shared memory. The browsers have very different feature coverage. These measurements used a local build with a precomputed system font index. The DMG leaves that cache out, so the first launch may take longer. These figures cannot predict everyday browsing speed or RAM savings.
+Page work runs from the local frame request to receipt of its JavaScript result. It excludes launch and does not measure when the page became visible. RSS sums processes 1.25 seconds after the result and can double-count shared memory. The browsers have very different feature coverage. These measurements used a local build with a precomputed system font index. The DMG builds the index locally. In a separate [check of the download](https://github.com/diptobiswas/Barc/releases/tag/v0.1.7-prealpha.1), the 24-link page measured 628 MiB median summed RSS with an empty font cache and 184 MiB with a populated one. These figures cannot predict everyday browsing speed or RAM savings.
 
 [Method and results](Benchmark.md) · [Raw Barc runs](Tests/r17-first.json) · [Reverse order](Tests/r17-second.json) · [Historical Pi runs](Tests/results.json) · [Repeat](Tests/repeat.json)
 
