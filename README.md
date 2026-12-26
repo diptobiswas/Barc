@@ -3,6 +3,10 @@
 <p align="center"><strong>A Mac browser built with Blood. No Chromium.</strong><br>
 Pre-alpha developer preview · Apple silicon · MIT · PRs welcome</p>
 
+[**Download Barc for Mac**](https://github.com/diptobiswas/Barc/releases/download/v0.1.7-prealpha.1/Barc-0.1.7-prealpha.1-macOS-arm64.dmg) · Apple silicon · macOS 15+ · 24.4 MiB · [SHA-256](https://github.com/diptobiswas/Barc/releases/download/v0.1.7-prealpha.1/Barc-0.1.7-prealpha.1-macOS-arm64.dmg.sha256)
+
+Open the DMG, drag Barc to Applications and eject the disk image. This preview is ad hoc signed and **not notarized by Apple**. macOS may block the first launch. See [installation and checksum instructions](Docs/Guide.md#install-the-developer-preview).
+
 ![Barc showing two local print studies in Split View](Docs/Split.jpg)
 
 [Watch the 22-second trailer](https://github.com/diptobiswas/Barc/releases/download/v0.1.7-prealpha.1/Barc.mp4) · [Developer guide](Docs/Guide.md) · [Open gaps](Parity.md)
@@ -35,7 +39,7 @@ On a 16 GiB M1 Pro, each run opened one synthetic page, built a list of links, r
 | 500 links · summed process RSS | 187.05 MiB | 896.16 MiB |
 | App bundle | 56.99 MiB | 459.47 MiB |
 
-Page work runs from the local frame request to receipt of its JavaScript result. It excludes launch and does not measure when the page became visible. RSS sums processes 1.25 seconds after the result and can double-count shared memory. The browsers have very different feature coverage. These figures cannot predict everyday browsing speed or RAM savings.
+Page work runs from the local frame request to receipt of its JavaScript result. It excludes launch and does not measure when the page became visible. RSS sums processes 1.25 seconds after the result and can double-count shared memory. The browsers have very different feature coverage. These measurements used a local build with a precomputed system font index. The DMG leaves that cache out, so the first launch may take longer. These figures cannot predict everyday browsing speed or RAM savings.
 
 [Method and results](Benchmark.md) · [Raw Barc runs](Tests/r17-first.json) · [Reverse order](Tests/r17-second.json) · [Historical Pi runs](Tests/results.json) · [Repeat](Tests/repeat.json)
 
@@ -56,7 +60,7 @@ cd Barc
 ./build.sh
 ```
 
-The scripts verify the pinned inputs, compile the engine and print a locally signed app path. This is a **source release**. No installer or notarized binary is included.
+The scripts verify the pinned inputs, compile the engine and print a locally signed app path. For the DMG packaging steps, see [Tools/DMG](Tools/DMG/README.md).
 
 ## Help build it
 

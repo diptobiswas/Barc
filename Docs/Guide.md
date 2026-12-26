@@ -4,7 +4,24 @@
 
 **Use trusted test pages and synthetic data in a disposable account.** The engine is pre-alpha. Its processes lack a security sandbox, and its TLS code has no independent audit. Keep passwords, personal workspaces and authenticated sessions out of this build. See [Blood Browser security](https://github.com/context-dot-dev/blood-browser/blob/v0.1.1/SECURITY.md) and [current engine limits](https://github.com/context-dot-dev/blood-browser/blob/v0.1.1/docs/SUPPORT.md).
 
-## Try it
+## Install the developer preview
+
+[**Download Barc for Mac**](https://github.com/diptobiswas/Barc/releases/download/v0.1.7-prealpha.1/Barc-0.1.7-prealpha.1-macOS-arm64.dmg) · [SHA-256](https://github.com/diptobiswas/Barc/releases/download/v0.1.7-prealpha.1/Barc-0.1.7-prealpha.1-macOS-arm64.dmg.sha256) · Apple silicon, macOS 15 or later. You do not need Xcode or a compiler.
+
+1. Compare the disk image with the checksum below.
+2. Open the DMG and drag Barc to Applications. Eject the image, then open Barc from Applications.
+3. Choose **Start Empty**. Use trusted test pages only. Avoid importing real profiles or signing in.
+
+This preview is ad hoc signed and **not notarized by Apple**. macOS may block the first launch. If macOS can’t verify the developer, first check the SHA-256 below. Only if it matches and you trust this preview, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**. Do not proceed if the checksum differs or macOS reports malware or damage.
+
+```sh
+cd ~/Downloads
+shasum -a 256 Barc-0.1.7-prealpha.1-macOS-arm64.dmg
+```
+
+Expected SHA-256 for build 17 is `ca1690fc7543fb01ffd28c2029d05c126c9977818ffeced96b3df3c12d810131`.
+
+## Build from source
 
 Run the two commands below from the root of this checkout with macOS 15 or later, full Xcode, Go 1.25.6 or later and libopus with a static archive. The default Opus prefix is `/opt/homebrew/opt/opus`. Set `OPUS_ROOT` for another location. Tested on macOS 27.2.1 with Xcode 27.3 and Opus 1.6.1.
 
@@ -14,6 +31,8 @@ Run the two commands below from the root of this checkout with macOS 15 or later
 ```
 
 Open the printed `Barc.app` path in Finder. Each release build has a new directory under `~/Library/Developer/Barc/Builds`. The last directory is recorded in `.build/barc/app-path`. Neither script installs the app, replaces an older build, or changes the default browser. The bundle is signed ad hoc for local use. Barc has no updater.
+
+## Try it
 
 - Launch the executable with `--url https://example.com` to start with a page. Barc applies saved Space and Little Window rules to incoming links.
 - Choose **Start Empty** and press ⌘T to search, activate another tab, run a menu action or open an address. ⌘L edits the current address. ⌘S hides the sidebar, and hovering the left edge reveals it. Control-Tab previews recent tabs. Release Control to switch.
