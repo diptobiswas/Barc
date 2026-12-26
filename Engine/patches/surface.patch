@@ -1,0 +1,75 @@
+--- a/pkg/app/package.blood
++++ b/pkg/app/package.blood
+@@ -6,6 +6,7 @@
+     // The service starts and limits its page processes with system calls `std.sys` doesn't wrap.
+     ffi: Ffi { symbols: ["clock_getcpuclockid", "clock_gettime", "memfd_create", "pipe2", "splice", "sendfile", "getpagesize", "proc_pidinfo", "prctl", "setrlimit", "read", "write", "recv", "send", "shutdown", "close", "posix_spawn*", "waitpid", "kill", "getppid", "getpid", "fork", "dup2", "socket", "bind", "listen", "connect", "accept4", "getsockopt"] }
+     deps: [
++        Dep { name: "barcbands" }
+         Dep { name: "base" }, Dep { name: "dom" }, Dep { name: "css" }, Dep { name: "engine" }, Dep { name: "net" }
+         Dep { name: "netio", caps: [.Clock, .Fs, .Net, .Process, .Env, .Random, .Scheduler] }
+         Dep { name: "print" }, Dep { name: "extract" }, Dep { name: "layout" }, Dep { name: "paint" }, Dep { name: "raster" }, Dep { name: "fonts" }
+--- a/pkg/app/cdp_screencast.blood
++++ b/pkg/app/cdp_screencast.blood
+@@ -19,6 +19,9 @@
+     marks: u64 = 0
+     hash: u64 = 0
+     at: u64 = 0
++    barc: bool = false
++    dirty: bool = false
++    bands: barcbands.State = barcbands.State{}
+ }
+ 
+ /// Pictures are at least this far apart. Slower than a screen, and enough for any video.
+@@ -34,6 +37,7 @@
+             c.casts.retain { x => x.session != session }
+             if c.casts.len() >= 16 { fail cdp_fail("Too many screencasts") }
+             c.casts.push(Cast {
++                barc: format != "jpeg" && j_bool(v,"barcSurface",false)
+                 session, jpeg: format == "jpeg", quality: std.f64.clamp(j_num(v, "quality", 80.0), 1.0, 100.0).to_u32()
+                 width: j_num(v, "maxWidth", 0.0), height: j_num(v, "maxHeight", 0.0)
+                 every: std.f64.max(1.0, j_num(v, "everyNthFrame", 1.0)).to_u64(), most: std.f64.clamp(j_num(v, "maxFramesInFlight", 2.0), 1.0, 60.0).to_u64()
+@@ -71,13 +75,18 @@
+     let now = std.perf.now_ns()
+     if !c.frames[0].seen.commit { return now + CAST_GAP }
+     let marks = page_marks(mut p)
++    let due = std.u64.MAX
+     for i in 0..c.casts.len() {
+         let x: view Cast = c.casts[i]
+-        if x.waiting >= x.most || now < x.at + CAST_GAP { continue }
+-        if x.sent > 0 && x.marks == marks && now < x.at + CAST_LOOK { continue }
++        let gap = if x.barc { 16_000_000u64 } else { CAST_GAP }
++        let look = if !x.barc { CAST_LOOK } else if p.host.barc_has_canvas() { 50_000_000u64 } else { 1_000_000_000u64 }
++        if x.waiting >= x.most { due = std.num.min(due,now + CAST_GAP); continue }
++        let next = if x.sent > 0 && !x.dirty && x.marks == marks { x.at + look } else { x.at + gap }
++        if now < next { due = std.num.min(due,next); continue }
+         cast_one(mut c, mut p, i, marks)
++        due = std.num.min(due,c.casts[i].at + gap)
+     }
+-    now + CAST_GAP
++    due
+ }
+ 
+ priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.tasks.Tasks } {
+@@ -92,6 +101,12 @@
+     p.host.o.scale = was
+     c.casts[i].at = std.perf.now_ns()
+     c.casts[i].marks = marks
++    c.casts[i].dirty = false
++    if c.casts[i].barc {
++        let frame = match move shot { .Ok(m) => move m, .Err(_) => return }
++        barc_frame(mut c,i,move frame,clip,p.host.io.now_ms() / 1000.0)
++        return
++    }
+     let raster.Bitmap { w, h, px } = match move shot { .Ok(m) => move m, .Err(_) => return }
+     let hash = std.bytes.load_u64_le(std.hash.blake3(px), 0)
+     if c.casts[i].sent > 0 && hash == c.casts[i].hash { return }
+--- a/pkg/app/cdp_input.blood
++++ b/pkg/app/cdp_input.blood
+@@ -197,6 +197,7 @@
+ }
+ 
+ priv fn input_command(mut c: Cdp, mut p: web.Page, session: u32, method: str, v: std.json.Value) -> Option<str> fails { CdpError } {
++    for cast in mut c.casts { if cast.barc { cast.dirty = true } }
+     if c.input.ignore && method is "Input.dispatchMouseEvent" | "Input.dispatchKeyEvent" | "Input.dispatchTouchEvent" { return .Some("{}") }
+     match method {
+         "Input.dispatchMouseEvent" | "Input.emulateTouchFromMouseEvent" => mouse_command(mut c, mut p, v)?

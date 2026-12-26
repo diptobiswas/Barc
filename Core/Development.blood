@@ -1,0 +1,36 @@
+namespace barc
+
+// Pi's keyboard stops in whole percent. The label rounds the thirds. Pixel
+// sizing uses the exact ratios for those stops on the AppKit side.
+@export("barc_zoom_step")
+pub fn zoom_step(now:u32,direction:i32)->u32 {
+    if direction==0 {return 100}
+    let stops:Vec<u32>=[25,33,50,67,75,80,90,100,110,125,150,175,200,250,300,400,500]
+    let smaller=25u32
+    for stop in stops {
+        if stop>now && direction>0 {return stop}
+        if stop<now {smaller=stop}
+    }
+    if direction<0 {smaller} else {500}
+}
+
+@export("barc_local_developer")
+pub fn local_developer(input:[u8])->bool {
+    let host=std.text.from_utf8_slice(input) ?? return false
+    host=="localhost" || host=="127.0.0.1" || host.ends_with(".localhost")
+}
+
+test "zoom steps bound, round and reset" {
+    assert zoom_step(100,1)==110 && zoom_step(110,1)==125 && zoom_step(125,-1)==110
+    assert zoom_step(124,1)==125 && zoom_step(35,-1)==33 && zoom_step(67,1)==75
+    assert zoom_step(90,-1)==80 && zoom_step(25,-1)==25 && zoom_step(500,1)==500
+    assert zoom_step(400,0)==100 && zoom_step(400,1)==500
+}
+
+test "default developer hosts end on a label boundary" {
+    assert local_developer(std.bytes.of_str("dev.localhost").view_of())
+    assert local_developer(std.bytes.of_str("127.0.0.1").view_of())
+    assert !local_developer(std.bytes.of_str("notlocalhost").view_of())
+    assert !local_developer(std.bytes.of_str("localhost.invalid").view_of())
+    assert !local_developer(std.bytes.of_str("[::1]").view_of())
+}

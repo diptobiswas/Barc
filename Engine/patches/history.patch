@@ -1,0 +1,10 @@
+--- a/pkg/app/cdp_commands.blood
++++ b/pkg/app/cdp_commands.blood
+@@ -221,6 +221,7 @@
+             c.committed(p, 0)
+         }
+         "Page.close" => c.closing = true
++        "Page.barcRestoreHistory" => barc_reopen(mut p,c.window,v)?
+         "Page.getNavigationHistory" => {
+             let (urls, at) = p.host.page_history(c.window)
+             let all: Vec<str> = []

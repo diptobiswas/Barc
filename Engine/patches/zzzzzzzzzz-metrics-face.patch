@@ -1,0 +1,45 @@
+--- a/pkg/fonts/db.blood
++++ b/pkg/fonts/db.blood
+@@ -33,6 +33,8 @@
+     parsed: bool
+     font: Font
+     plans: Vec<Plan>
++    barc_measure: Option<(f32,Metrics)> = .None
++    barc_widths: Vec<(u32,f32)> = []
+     /// Local aliases can apply different metrics to the same installed face.
+     rule: Option<u32> = .None
+     /// Scales of an `@font-face` rule.
+@@ -220,6 +222,8 @@
+     db.faces[i].font = move font
+     db.faces[i].parsed = true
+     db.faces[i].plans.clear()
++    db.faces[i].barc_measure = .None
++    db.faces[i].barc_widths.clear()
+     db.faces[i].font.ok
+ }
+ 
+@@ -293,6 +297,8 @@
+         }
+     }
+     let ok = db_ready(mut db, f)
++    let requested = size
++    if ok && db.faces[i].barc_measure is .Some(entry) && entry.0 == size { return entry.1 }
+     let face = db.faces[i]
+     let info = db.entries[face.entry.to_u64()].info
+     let um = if ok { face.font.um } else { info.um }
+@@ -320,12 +326,14 @@
+     }
+     if xh <= 0.0 { xh = a * 0.56 }
+     if ch <= 0.0 { ch = a }
+-    Metrics {
++    let result = Metrics {
+         ascent: asc, descent: desc, line_gap: gap, x_height: xh, cap_height: ch, zero_advance: zero
+         underline_offset: 0.0 - um.underline_pos.to_f32() * k
+         underline_thickness: um.underline_size.to_f32() * k
+         strike_offset: um.strike_pos.to_f32() * k
+     }
++    if ok { db.faces[i].barc_measure = .Some((requested,result)) }
++    result
+ }
+ 
+ /// Highest point of a character's outline, in font units.

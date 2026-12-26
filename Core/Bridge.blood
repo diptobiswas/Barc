@@ -1,0 +1,15 @@
+namespace barc
+
+fn answer(text: str, mut buffer: [u8]) -> u64 {
+    if buffer.len() >= text.len() {
+        for i in 0..text.len() { buffer[i] = text.byte(i) }
+    }
+    text.len()
+}
+
+@export("barc_run")
+pub fn run(input: [u8], mut output: [u8]) -> u64 {
+    let text = std.text.from_utf8_slice(input) ?? { return 0 }
+    let ev = std.json.decode<Action>(text) ?? { return 0 }
+    answer(std.json.encode(apply(ev)), mut output)
+}

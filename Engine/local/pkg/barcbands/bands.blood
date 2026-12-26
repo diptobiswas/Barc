@@ -1,0 +1,64 @@
+/// A small signature per 16 rows is enough to find the changed strip.
+/// The frame is already in RGBA pixels. Retain only signatures between casts.
+namespace barcbands
+
+const ROWS:u64=16
+pub struct State {
+    width:u32=0
+    height:u32=0
+    sums:Vec<u64>=[]
+}
+pub struct Delta {
+    pub next:State
+    pub top:u64
+    pub bottom:u64
+}
+
+pub fn measure(before:State,b:raster.Bitmap)->Delta {
+    let w=b.w.to_u64()
+    let h=b.h.to_u64()
+    let same=before.width==b.w && before.height==b.h
+    let top=h
+    let bottom=0u64
+    let sums:Vec<u64>=[]
+    let i=0u64
+    while i<h {
+        let end=std.num.min(i+ROWS,h)
+        let signature=std.bytes.load_u64_le(std.hash.blake3(b.px[i*w*4..end*w*4]),0)
+        let j=i/ROWS
+        if !same || j>=before.sums.len() || signature!=before.sums[j] {
+            top=std.num.min(i,top)
+            bottom=end
+        }
+        sums.push(signature)
+        i=end
+    }
+    Delta {next:State {width:b.w,height:b.h,sums:move sums},top,bottom}
+}
+
+pub fn crop(move b:raster.Bitmap,top:u64,bottom:u64)->raster.Bitmap {
+    if top==0 && bottom==b.h.to_u64() {return move b}
+    let stride=b.w.to_u64()*4
+    raster.Bitmap {w:b.w,h:(bottom-top).to_u32(),px:b.px.slice(top*stride,bottom*stride)}
+}
+
+test "damage covers precisely the changed vertical bands and handles partial last rows" {
+    let b=raster.Bitmap {w:2,h:49,px:Vec.filled(2*49*4,255)}
+    let initial=measure(State{},b)
+    assert initial.top==0 && initial.bottom==49
+    let clean=measure(initial.next,b)
+    assert clean.top>=clean.bottom
+    b.px[17*8]=11
+    let one=measure(initial.next,b)
+    assert one.top==16 && one.bottom==32
+    let slice=crop(b.clone(),one.top,one.bottom)
+    assert slice.h==16 && slice.w==2 && slice.px[8]==11 && slice.px.len()==128
+    b.px[48*8]=3
+    let last=measure(one.next,b)
+    assert last.top==48 && last.bottom==49
+    let both=measure(initial.next,b)
+    assert both.top==16 && both.bottom==49
+    let resized=raster.Bitmap{w:1,h:98,px:b.px.clone()}
+    let reset=measure(last.next,resized)
+    assert reset.top==0 && reset.bottom==98
+}

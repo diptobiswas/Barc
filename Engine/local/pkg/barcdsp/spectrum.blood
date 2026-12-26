@@ -1,0 +1,48 @@
+namespace barcdsp
+
+/// Blackman window, radix-2 FFT and temporal smoothing. Output first the
+/// dB spectrum, then the linear magnitudes for the next invocation.
+fn spectrum(n:u64,a:[u8],prior:[u8],mix:f64)->Vec<u8> {
+    if n<32 || (n & (n-1))!=0 || n>MAX_BLOCK || a.len()<n*4 {return []}
+    let real:Vec<f64>=Vec.filled(n,0.0)
+    let imag:Vec<f64>=Vec.filled(n,0.0)
+    let index=0u64
+    for i in 0..n {
+        let t=TAU*i.to_f64()/n.to_f64()
+        let w=0.42-0.5*std.f64.cos(t)+0.08*std.f64.cos(2.0*t)
+        real[index]=read(a,i)*w
+        let bit=n>>1
+        while bit!=0 && (index & bit)!=0 {index-=bit;bit=bit>>1}
+        index+=bit
+    }
+    let half=1u64
+    while half<n {
+        let theta=0.0-TAU/(half*2).to_f64()
+        for j in 0..half {
+            let cr=std.f64.cos(theta*j.to_f64())
+            let ci=std.f64.sin(theta*j.to_f64())
+            let k=j
+            while k<n {
+                let m=k+half
+                let x=real[m]*cr-imag[m]*ci
+                let y=real[m]*ci+imag[m]*cr
+                real[m]=real[k]-x
+                imag[m]=imag[k]-y
+                real[k]+=x
+                imag[k]+=y
+                k+=half*2
+            }
+        }
+        half*=2
+    }
+    let out:Vec<u8>=Vec.filled(n*4,0)
+    let ratio=clip(mix,0.0,1.0)
+    for i in 0..n/2 {
+        let power=std.f64.sqrt(real[i]*real[i]+imag[i]*imag[i])/n.to_f64()
+        let value=read(prior,i)*ratio+power*(1.0-ratio)
+        write(mut out,i+n/2,value)
+        if value<=0.0 {std.bytes.store_u32_le_slice(mut out,i*4,0xff800000)}
+        else {write(mut out,i,20.0*std.f64.log10(value))}
+    }
+    move out
+}

@@ -1,0 +1,20 @@
+--- a/pkg/paint/render.blood
++++ b/pkg/paint/render.blood
+@@ -77,7 +77,7 @@
+     let scene = build(tree, doc, styles)
+     let v = View { tree, doc, css: styles, images, scene, scale }
+     let p = Painter {
+-        c: Device { canvas: move canvas }, cache: std.mem.replace(mut cache, Cache.new()), m: base.IDENTITY
++        c: Device { canvas: move canvas, tint:o.tint }, cache: std.mem.replace(mut cache, Cache.new()), m: base.IDENTITY
+         cull: rect(0.0, 0.0, w.to_f32(), h.to_f32()), states: [], depth: 0, text_mask: false, lcd:o.lcd && o.backdrop.a == 255
+     }
+     concat(mut p, scaling(scale, scale).mul(translate(0.0 - sane(o.clip.x), 0.0 - sane(o.clip.y))))
+@@ -97,7 +97,7 @@
+     let backdrop = if scene.dark_canvas && o.backdrop == base.WHITE {
+         css.resolve_color(.Kw(css.kw.CANVAS), css.ColorCtx { dark: true }).c
+     } else { o.backdrop }
+-    if !white || scene.dark_canvas { p.c.fill_rect(grow(page, 1.0), backdrop) }
++    if !white || scene.dark_canvas || o.tint.active { p.c.fill_rect(grow(page, 1.0), backdrop) }
+     if tree.boxes.len() > 0 {
+         paint_canvas(mut p, mut db, v, page)
+         paint_item(mut p, mut db, v, 0, 0)

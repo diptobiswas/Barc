@@ -1,0 +1,16 @@
+--- a/pkg/app/cdp_page.blood
++++ b/pkg/app/cdp_page.blood
+@@ -362,6 +362,13 @@
+         page.initial_blank_since(at)
+         c.told_url = "about:blank"
+     }
++    // A visible Barc page always needs font metrics. Start validation on
++    // the normal I/O worker while the host attaches and sends the viewport.
++    // Keep the font cache checks, the wait at first layout and the worker
++    // path for non-rendering extension targets unchanged.
++    if !c.extension_worker && inspected == "" && page.host.io.waker is .Some(_) {
++        page.host.start_fonts()
++    }
+     c.committed(page, 0)
+     let tabs: Vec<Cdp> = [move c]
+     let quit = false

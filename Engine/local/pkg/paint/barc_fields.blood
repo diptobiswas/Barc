@@ -1,0 +1,70 @@
+namespace paint
+
+/// The focused control and its selection in UTF-8 bytes of the rendered
+/// label. A form control has no DOM text run in the main layout.
+@derive(Copy)
+pub struct FieldRange {
+    pub node:u32=0xffffffff
+    pub start:u64=0
+    pub end:u64=0
+    pub reverse:bool=false
+}
+
+priv fn field_edge(spans:Vec<fonts.LabelSpan>,runs:Vec<fonts.Run>,at:u64) -> f32 {
+    let x:f32=0.0
+    for i in 0..spans.len() {
+        let span=spans[i]
+        let run:view fonts.Run=runs[i]
+        if at>=span.start && at<=span.end {
+            for g in run.glyphs {
+                let index=span.start+g.cluster.to_u64()
+                if (index<at)!=span.rtl {x+=g.advance}
+            }
+            return x
+        }
+        x+=run.width
+    }
+    x
+}
+
+/// Shift a single-line field just far enough to keep the insertion edge
+/// visible, and use the existing shaped runs to highlight the selection.
+priv fn field_overlay(mut p:Painter, mut db:fonts.FontDb, ts:css.TextStyle, area:base.Rect,
+    x:f32,y:f32,color:base.Color, spans:Vec<fonts.LabelSpan>,runs:Vec<fonts.Run>,
+    offset:u64,limit:u64,mark:FieldRange,single:bool) -> f32 {
+    if mark.node==0xffffffff || mark.end<offset || mark.start>limit {return x}
+    let m=primary_metrics(mut db,ts)
+    let top=y-m.ascent.round()
+    let height=max2(m.ascent.round()+m.descent.round(),1.0)
+    let at=if mark.reverse {mark.start} else {mark.end}
+    let base_x=x
+    let edge=field_edge(spans,runs,std.num.max(offset,at)-offset)
+    if single {
+        if base_x+edge>area.right()-1.0 {base_x=area.right()-1.0-edge}
+        if base_x+edge<area.x {base_x=area.x-edge}
+    }
+    if mark.start==mark.end {
+        if at>=offset && at<=limit {
+            p.c.fill_rect(rect(base_x+edge,top,1.0,height),color)
+        }
+        return base_x
+    }
+    let origin=base_x
+    for i in 0..spans.len() {
+        let span=spans[i]
+        let left=origin+runs[i].width
+        let right=origin
+        for glyph in runs[i].glyphs {
+            let start=offset+span.start+glyph.cluster.to_u64()
+            if start>=mark.start && start<mark.end {
+                left=min2(left,origin)
+                right=max2(right,origin+glyph.advance)
+            }
+            origin+=glyph.advance
+        }
+        if right>left {
+            p.c.fill_rect(rect(left,top,right-left,height),with_alpha(rgb(64,149,255),0.46))
+        }
+    }
+    base_x
+}

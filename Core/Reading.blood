@@ -1,0 +1,23 @@
+namespace barc
+
+fn Settings.reading(mut s:Settings,a:Action) {
+    match a.text {
+        "size"=>if a.value is 14|15|17|19|21|23|26|29|32 {s.readerSize=a.value}
+        "font"=>if a.arg is "serif"|"sans" {s.readerFont=a.arg.clone()}
+        "width"=>if a.arg is "narrow"|"medium"|"wide" {s.readerWidth=a.arg.clone()}
+        "theme"=>if a.arg is "automatic"|"light"|"sepia"|"dark" {s.readerTheme=a.arg.clone()}
+        _=>{}
+    }
+}
+
+test "reading settings accept the menu stops and reject arbitrary document style" {
+    let s=apply(Action{op:"readerSetting",text:"size",value:23})
+    assert s.settings.readerSize==23 && s.settings.readerWidth=="medium" && s.settings.readerFont=="serif"
+    s.change(Action{op:"readerSetting",text:"theme",arg:"sepia"})
+    s.change(Action{op:"readerSetting",text:"font",arg:"sans"})
+    s.change(Action{op:"readerSetting",text:"width",arg:"wide"})
+    s.change(Action{op:"readerSetting",text:"size",value:24})
+    s.change(Action{op:"readerSetting",text:"theme",arg:"url(image)"})
+    assert s.settings.readerSize==23 && s.settings.readerTheme=="sepia"
+    assert s.settings.readerWidth=="wide" && s.settings.readerFont=="sans"
+}

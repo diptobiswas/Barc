@@ -1,0 +1,121 @@
+namespace barc
+
+// Portable layouts name tabs, never destinations to navigate to. The Mac
+// validates the external schema. The matcher receives only normalized keys.
+@derive(std.Json)
+struct SavedWindow {
+    kind:str
+    space:str = ""
+    title:str = ""
+    profile:str = ""
+    tab:str = ""
+    code:str = ""
+}
+@derive(std.Json)
+struct WindowPage { tab:str, code:str = "" }
+@derive(std.Json)
+struct WindowSpace { space:str, title:str, profile:str = "", pages:Vec<WindowPage> = [] }
+@derive(std.Json)
+struct WindowInput { rows:Vec<SavedWindow>, places:Vec<WindowSpace> }
+@derive(std.Json)
+struct WindowPick { status:str, place:u64 = 0, page:u64 = 0 }
+
+fn window_option(row:SavedWindow,places:Vec<WindowSpace>)->WindowPick {
+    match row.kind {
+        "private" | "incognito" => return WindowPick{status:"excludedPrivate"}
+        "blank" => return WindowPick{status:"excludedBlank"}
+        "regular" => {}
+        _ => return WindowPick{status:"unsupported"}
+    }
+    let matched=0u64
+    let exact=0u64
+    let names=0u64
+    for i in 0..places.len() {
+        if row.space!="" && places[i].space==row.space {exact=i+1}
+        if row.title!="" && places[i].title==row.title && places[i].profile==row.profile {
+            names+=1
+            matched=i+1
+        }
+    }
+    if exact==0 {
+        if names==0 {return WindowPick{status:"missingSpace"}}
+        if names>1 {return WindowPick{status:"ambiguousSpace"}}
+    } else {matched=exact}
+    let i=matched-1
+    let confirm=exact==0 || row.profile!=places[i].profile
+    let item=0u64
+    if row.tab!="" || row.code!="" {
+        let tabs=0u64
+        let found=false
+        for p in 0..places[i].pages.len() {
+            if row.tab!="" && places[i].pages[p].tab==row.tab {
+                found=true
+                item=p+1
+                if row.code!="" && places[i].pages[p].code!=row.code {confirm=true}
+                break
+            }
+            if row.code!="" && places[i].pages[p].code==row.code {
+                tabs+=1
+                item=p+1
+            }
+        }
+        if !found {
+            if tabs==0 {return WindowPick{status:"missingTab",place:matched}}
+            if tabs>1 {return WindowPick{status:"ambiguousTab",place:matched}}
+            confirm=true
+        }
+    }
+    WindowPick{status:if confirm {"confirm"} else {"ready"},place:matched,page:item}
+}
+
+@export("barc_window_plan")
+pub fn window_plan(input:[u8],mut output:[u8])->u64 {
+    let data=std.json.decode<WindowInput>(std.text.from_utf8_slice(input) ?? return 0) ?? return 0
+    if data.rows.len()>128 || data.rows.is_empty() {return 0}
+    let rows:Vec<WindowPick>=[]
+    for row in data.rows {rows.push(window_option(row,data.places))}
+    answer(std.json.encode(rows),mut output)
+}
+
+test "window records keep exact selection but require confirmation when a match changed" {
+    let candidates:Vec<WindowSpace>=[WindowSpace{space:"a",title:"Home",pages:[WindowPage{tab:"x",code:"q"},WindowPage{tab:"y",code:"s"}]},
+                    WindowSpace{space:"b",title:"Work",profile:"Client"}]
+    let row=SavedWindow{kind:"regular",space:"a",tab:"y",code:"s"}
+    let ok=window_option(row,candidates)
+    assert ok.status=="ready" && ok.place==1 && ok.page==2
+    row.code="q"
+    let pending=window_option(row,candidates)
+    assert pending.status=="confirm" && pending.page==2
+    row.tab="old"
+    let mapped=window_option(row,candidates)
+    assert mapped.status=="confirm" && mapped.page==1
+    row.tab=""
+    row.code=""
+    row.space="b"
+    assert window_option(row,candidates).status=="confirm"
+    row.profile="Client"
+    assert window_option(row,candidates).status=="ready"
+    row.space=""
+    row.title="Work"
+    assert window_option(row,candidates).status=="confirm"
+    row.profile=""
+    assert window_option(row,candidates).status=="missingSpace"
+}
+
+test "a window cannot restore a private, blank, unknown or ambiguous record" {
+    let candidates:Vec<WindowSpace>=[WindowSpace{space:"1",title:"Space",pages:[WindowPage{tab:"t",code:"r"},WindowPage{tab:"u",code:"r"}]},
+                    WindowSpace{space:"2",title:"Space"}]
+    let row=SavedWindow{kind:"regular",title:"Space"}
+    assert window_option(row,candidates).status=="ambiguousSpace"
+    row.space="1"
+    row.code="r"
+    assert window_option(row,candidates).status=="ambiguousTab"
+    row.code="s"
+    assert window_option(row,candidates).status=="missingTab"
+    row.kind="private"
+    assert window_option(row,candidates).status=="excludedPrivate"
+    row.kind="blank"
+    assert window_option(row,candidates).status=="excludedBlank"
+    row.kind="saved"
+    assert window_option(row,candidates).status=="unsupported"
+}

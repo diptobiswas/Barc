@@ -1,0 +1,52 @@
+namespace web
+
+/// Only the counter changes on drawing. A static canvas is no more
+/// expensive to watch than an unchanged DOM. Pixels stay in their
+/// realm until the enclosing frame is actually due.
+pub fn Page.barc_canvas_marks(p:Page,mut marks:std.bytes.Bytes) {
+    // A range can move without a DOM mutation. Take only the endpoints,
+    // never the content of a page or a field.
+    for doc in 0..p.host.documents() {
+        let realm=if doc==p.host.at {p.host.view.scripts.realm} else {p.host.parked[doc].view.scripts.realm}
+        if realm<p.runtimes.len_linear() {
+            let handle=p.runtimes[realm].host.dom.selection.range
+            if handle.is_some() && handle.ix<p.runtimes[realm].host.slots.abstract_range.at.len() {
+                let r=p.runtimes[realm].host.slots.abstract_range.at[handle.ix]
+                marks.push_u32_le(doc)
+                marks.push_u32_le(r.start.node.ix)
+                marks.push_u32_le(r.start.at)
+                marks.push_u32_le(r.end.node.ix)
+                marks.push_u32_le(r.end.at)
+            }
+        }
+        if p.host.html_api.focused.lookup(doc) is .Some(n) {
+            marks.push_u32_le(doc)
+            marks.push_u32_le(n.ix)
+            let key=(doc.to_u64() << 32) | n.ix.to_u64()
+            if p.host.html_api.fields.lookup(key) is .Some(i) {
+                marks.push_u32_le(p.host.html_api.data[i].start)
+                marks.push_u32_le(p.host.html_api.data[i].end)
+                marks.push_u32_le(if p.host.html_api.data[i].direction=="backward" {1} else {0})
+            }
+        }
+    }
+    for k in p.host.canvases.nodes.keys_view() {
+        let doc=k >> 32
+        if doc!=p.host.at && doc>=p.host.parked.len() {continue}
+        let .Some(r)=p.host.canvases.nodes.lookup(k) else {continue}
+        let realm=if doc==p.host.at {p.host.view.scripts.realm} else {p.host.parked[doc].view.scripts.realm}
+        if realm>=p.runtimes.len_linear() {continue}
+        let drawing:view Drawing=cv(p.runtimes[realm],r)
+        marks.push_u64_le(k)
+        marks.push_u64_le(drawing.barc_version)
+    }
+}
+
+/// A parked JS realm still owns its canvas pixels and selection between
+/// events. Copy their current values before a live paint, as screenshot_clip
+/// does, without advancing the page clock or running a second event loop.
+pub fn Page.barc_prepare_surface(mut p:Page) {
+    p.host.ensure_layout()
+    snapshot_ranges(mut p)
+    cv_prepare(mut p)
+}

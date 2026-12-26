@@ -1,0 +1,44 @@
+--- a/pkg/paint/controls.blood
++++ b/pkg/paint/controls.blood
+@@ -284,10 +284,11 @@
+             }
+         }
+     }
+-    if !label.is_empty() && !area.is_empty() {
++    let mark=if p.cache.field.node==n.ix && !disabled {p.cache.field} else {FieldRange {}}
++    if (!label.is_empty() || mark.node==n.ix) && !area.is_empty() {
+         clip_rect(mut p,snap(area,v.scale))
+         if textarea {
+-            draw_editor(mut p,mut db,ts,label,area,color,!is_word(attr(d,n,"wrap"),"off"))
++            draw_editor(mut p,mut db,ts,label,area,color,!is_word(attr(d,n,"wrap"),"off"),mark)
+         } else {
+             let m = primary_metrics(mut db,ts)
+             let y = area.y+(area.h+m.ascent.round()-m.descent.round())/2.0
+@@ -299,7 +300,7 @@
+                 let x = if ts.align is .Center { area.x+(area.w-run.width)/2.0 }
+                     else if ts.direction is .Rtl || ts.align is .Right { area.right()-run.width } else { area.x }
+                 draw_label(mut p,mut db,run,label,x,y,color)
+-            } else { paint_label(mut p,mut db,ts,layout.label_case(ts,label),area,y,color,button) }
++            } else { paint_label(mut p,mut db,ts,layout.label_case(ts,label),area,y,color,button,mark,0,true) }
+         }
+     }
+     restore(mut p)
+@@ -409,7 +410,7 @@
+ 
+ /// Keep the control's baseline when its label needs more than one face.
+ priv fn paint_label(mut p: Painter, mut db: fonts.FontDb, ts: css.TextStyle, line: str,
+-                    area: base.Rect, y: f32, color: base.Color, button: bool) {
++                    area: base.Rect, y: f32, color: base.Color, button: bool, mark:FieldRange, offset:u64, single:bool) {
+     let rtl = ts.direction is .Rtl
+     let spans = db.label_spans(fonts.Query { families:ts.families.clone(),weight:ts.weight,
+         stretch:ts.stretch,slant:ts.slant },ts.lang,line,rtl)
+@@ -425,6 +426,9 @@
+     }
+     let x = if button || ts.align is .Center { area.x+(area.w-width)/2.0 }
+         else if rtl || ts.align is .Right { area.right()-width } else { area.x }
++    if mark.node!=0xffffffff {
++        x=field_overlay(mut p,mut db,ts,area,x,y,color,spans,runs,offset,offset+line.len(),mark,single)
++    }
+     for i in 0..runs.len() {
+         let span = spans[i]
+         draw_label(mut p,mut db,runs[i],line[span.start..span.end],x,y,color)

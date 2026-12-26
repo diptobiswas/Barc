@@ -1,0 +1,378 @@
+namespace barc
+
+// A split lives in its Space even while another tab is showing. Consecutive
+// slots with the same lane are stacked. A turn exchanges the two axes.
+// Weights belong to positions, so swapping pages cannot move a divider.
+@derive(std.Json)
+struct Slot {
+    tab: u64
+    lane: u64
+    length: u64 = 1000
+    depth: u64 = 1000
+}
+@derive(std.Json)
+struct Group {
+    space: u64
+    slots: Vec<Slot> = []
+    focus: u64 = 0
+    vertical: bool = false
+}
+fn Group.slot(g:Group,tab:u64) -> u64 {
+    for i in 0..g.slots.len() {if g.slots[i].tab==tab {return i}}
+    g.slots.len()
+}
+fn Group.includes(g:Group,id:u64) -> bool { g.slot(id)<g.slots.len() }
+
+fn State.group(s:State,space:u64,tab:u64) -> u64 {
+    for k in 0..s.groups.len() {
+        if s.groups[k].space==space && s.groups[k].includes(tab) {return k}
+    }
+    s.groups.len()
+}
+fn State.in_view(s:State,tab:u64) -> bool {
+    for w in s.spaces {
+        if w.active==tab {return true}
+        let k=s.group(w.id,w.active)
+        if k<s.groups.len() && s.groups[k].includes(tab) {return true}
+    }
+    false
+}
+fn State.upgrade_pairs(mut s:State) {
+    if s.splitVersion>0 {return}
+    for w in s.spaces {
+        if w.other==0 || w.active==0 || w.other==w.active {continue}
+        let one=if w.reversed {w.other} else {w.active}
+        let two=if w.reversed {w.active} else {w.other}
+        s.groups.push(Group{space:w.id,focus:w.active,vertical:w.vertical,
+            slots:[Slot{tab:one,lane:one},Slot{tab:two,lane:two}]})
+    }
+    s.splitVersion=1
+}
+
+fn State.clean_groups(mut s:State) {
+    for k in 0..s.groups.len() {
+        let i=s.index(s.groups[k].space)
+        let slots:Vec<Slot>=[]
+        let seen=Set<u64>.new()
+        for slot in s.groups[k].slots {
+            if s.has(i,slot.tab) && !seen.contains(slot.tab) && slots.len()<8 {
+                slots.push(slot.clone())
+                let _=seen.insert(slot.tab)
+            }
+        }
+        s.groups[k].slots=move slots
+        if s.groups[k].slots.len()>0 && !s.groups[k].includes(s.groups[k].focus) {
+            s.groups[k].focus=s.groups[k].slots[0].tab
+        }
+    }
+    s.groups.retain {g=>g.slots.len()>=2}
+    // Keep version-one selection fields readable for old sidebars and
+    // commands. They are projections, never the source of pane ordering.
+    for i in 0..s.spaces.len() {
+        let id=s.spaces[i].active
+        let k=s.group(s.spaces[i].id,id)
+        s.spaces[i].other=0
+        s.spaces[i].reversed=false
+        if k>=s.groups.len() {continue}
+        s.groups[k].focus=id
+        let first=s.groups[k].slots[0].tab
+        s.spaces[i].other=if first==id {s.groups[k].slots[1].tab} else {first}
+        s.spaces[i].reversed=first!=id
+        s.spaces[i].vertical=s.groups[k].vertical
+    }
+}
+fn State.detach(mut s:State,space:u64,tab:u64) {
+    for group in mut s.groups {
+        if group.space==space || space==0 {group.slots.retain {slot=>slot.tab!=tab}}
+    }
+    s.groups.retain {g=>g.slots.len()>1}
+}
+fn Group.add(mut g:Group,anchor:u64,id:u64,how:str,stacks:bool) {
+    let n=g.slots.len()
+    let pos=g.slot(anchor)
+    if pos>=n || g.includes(id) || n>=8 {return}
+    let lane=g.slots[pos].lane
+    let before=how=="left" || how=="above"
+    let along=if g.vertical {how=="above" || how=="below"} else {how=="left" || how=="right"}
+    let at=n
+    let fresh=Slot{tab:id,lane:id}
+    // A lane may still carry its first page's old ID after a swap or
+    // separation. Allocate a distinct key without altering tab identities.
+    let maximum=0u64
+    for slot in g.slots {maximum=std.num.max(maximum,slot.lane)}
+    if maximum<std.u64.MAX {fresh.lane=maximum+1}
+    if how!="" && how!="end" {
+        if !along && stacks && n>1 {
+            at=if before {pos} else {pos+1}
+            fresh.lane=lane
+            fresh.length=g.slots[pos].length
+            for slot in mut g.slots {if slot.lane==lane {slot.depth=1000}}
+        } else {
+            if n==1 && !along {g.vertical=!g.vertical}
+            at=pos
+            if before {
+                while at>0 && g.slots[at-1].lane==lane {at-=1}
+            } else {
+                while at<n && g.slots[at].lane==lane {at+=1}
+            }
+        }
+    }
+    if fresh.lane!=lane { for slot in mut g.slots {slot.length=1000} }
+    let slots:Vec<Slot>=[]
+    for i in 0..n {
+        if i==at {slots.push(fresh.clone())}
+        slots.push(g.slots[i].clone())
+    }
+    if at==n {slots.push(move fresh)}
+    g.slots=move slots
+}
+fn State.join(mut s:State,i:u64,id:u64,how:str,focus:bool) {
+    let w=s.spaces[i].id
+    let anchor=s.spaces[i].active
+    if anchor==0 || anchor==id || !s.has(i,id) {return}
+    let k=s.group(w,anchor)
+    if k<s.groups.len() {
+        if s.groups[k].includes(id) {
+            if focus {s.spaces[i].active=id}
+            return
+        }
+        let limit=if s.morePanes {8u64} else {4u64}
+        if s.groups[k].slots.len()>=limit {return}
+    }
+    s.detach(w,id)
+    let ix=s.group(w,anchor)
+    if ix==s.groups.len() {
+        s.groups.push(Group{space:w,focus:anchor,slots:[Slot{tab:anchor,lane:anchor}]})
+    }
+    s.groups[ix].add(anchor,id,how,s.splitStacks)
+    if focus {s.spaces[i].active=id}
+}
+
+// Change only the two neighbors of a dragged divider. The total remains
+// constant and a zero-weight pane still gets the native minimum width.
+fn Group.resize(mut g:Group,id:u64,peer:u64,value:u64,stack:bool) {
+    let a=g.slot(id)
+    let b=g.slot(peer)
+    if a>=g.slots.len() || b>=g.slots.len() || a==b {return}
+    let first=g.slots[a].lane
+    let second=g.slots[b].lane
+    if (first==second)!=stack {return}
+    let left=if stack {g.slots[a].depth} else {g.slots[a].length}
+    let right=if stack {g.slots[b].depth} else {g.slots[b].length}
+    let sum=std.num.min(left,1_000_000)+std.num.min(right,1_000_000)
+    let amount=if sum==0 {2000u64} else {sum}
+    let x=(amount*std.num.min(value,10000)+5000)/10000
+    if stack {
+        g.slots[a].depth=x
+        g.slots[b].depth=amount-x
+    } else {
+        for slot in mut g.slots {
+            if slot.lane==first {slot.length=x}
+            if slot.lane==second {slot.length=amount-x}
+        }
+    }
+}
+fn State.pane_action(mut s:State,a:Action,i:u64) {
+    let id=s.spaces[i].active
+    let space=s.spaces[i].id
+    let k=s.group(space,id)
+    if a.op=="pair" {
+        if id==0 {s.select(a.id,a.now);return}
+        let limit=if s.morePanes {8u64} else {4u64}
+        if k<s.groups.len() && s.groups[k].slots.len()>=limit {return}
+        for t in mut s.tabs {
+            if t.id==a.id && t.space==space {t.archived=0;t.touched=a.now}
+        }
+        s.join(i,a.id,a.text,a.arg=="focus")
+        return
+    }
+    if a.op=="placePane" {
+        let anchor=a.value
+        if !s.has(i,anchor) || !s.has(i,a.id) || anchor==a.id {return}
+        if anchor!=id && (k>=s.groups.len() || !s.groups[k].includes(anchor)) {return}
+        let inside=k<s.groups.len() && s.groups[k].includes(a.id)
+        if a.text=="center" {
+            if k<s.groups.len() {
+                let pos=s.groups[k].slot(anchor)
+                if inside {
+                    let j=s.groups[k].slot(a.id)
+                    s.groups[k].slots[j].tab=anchor
+                } else {s.detach(space,a.id)}
+                let current=s.group(space,anchor)
+                if current<s.groups.len() {s.groups[current].slots[pos].tab=a.id}
+            }
+            s.select(a.id,a.now)
+        } else {
+            if inside {s.detach(space,a.id)}
+            s.spaces[i].active=anchor
+            s.join(i,a.id,a.text,true)
+        }
+        return
+    }
+    if a.op=="morePanes" {s.morePanes=a.value!=0;return}
+    if a.op=="splitGrid" {s.splitGrid=a.value!=0;return}
+    if a.op=="splitStacks" {
+        s.splitStacks=a.value!=0
+        if !s.splitStacks {
+            for g in mut s.groups {
+                for slot in mut g.slots {slot.lane=slot.tab;slot.depth=1000;slot.length=1000}
+            }
+        }
+        return
+    }
+    if k>=s.groups.len() {return}
+    let n=s.groups[k].slots.len()
+    let pos=s.groups[k].slot(id)
+    match a.op {
+        "flip"=>s.groups[k].vertical=!s.groups[k].vertical
+        "unsplit"=>s.groups.retain {g=>g.space!=space || !g.includes(id)}
+        "detach"=>s.detach(space,if a.id==0 {id} else {a.id})
+        "swap"=>{
+            let one=s.groups[k].slot(if a.id>0 {a.id} else {id})
+            let two=if a.value==0 {(one+1)%n} else {s.groups[k].slot(a.value)}
+            if one<n && two<n {
+                let old=s.groups[k].slots[one].tab
+                s.groups[k].slots[one].tab=s.groups[k].slots[two].tab
+                s.groups[k].slots[two].tab=old
+            }
+        }
+        "nextPane"|"previousPane"=>{
+            let next=if a.op=="nextPane" {(pos+1)%n} else {(pos+n-1)%n}
+            let target=s.groups[k].slots[next].tab
+            s.select(target,a.now)
+        }
+        "paneLength"|"paneDepth"=>s.groups[k].resize(a.id,a.peer,a.value,a.op=="paneDepth")
+        "gridLength"|"gridDepth"=>if n==4 && s.splitGrid {
+            let x=std.num.min(a.value,10000)
+            for j in 0..4u64 {
+                if a.op=="gridLength" {
+                    s.groups[k].slots[j].length=if j%2==0 {x} else {10000-x}
+                } else {
+                    s.groups[k].slots[j].depth=if j<2 {x} else {10000-x}
+                }
+            }
+        }
+        "balance"|"expand"=>{
+            let chosen=if a.id==0 {id} else {a.id}
+            let j=s.groups[k].slot(chosen)
+            if j>=n {return}
+            let lane=s.groups[k].slots[j].lane
+            for x in mut s.groups[k].slots {
+                x.length=if a.op=="balance" || x.lane==lane {1000} else {0}
+                x.depth=if a.op=="balance" || x.lane!=lane || x.tab==chosen {1000} else {0}
+            }
+        }
+        _=>{}
+    }
+}
+
+// Reference behaviors include add-split-view-at-end, split-swap-panes,
+// split-stacks and split-grid. The fixture pages are never contacted.
+test "adding a pane appends after all panes regardless of focus" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"split",text:"b.test"})
+    s.change(Action{op:"previousPane"})
+    assert s.spaces[0].active==2
+    s.change(Action{op:"split",text:"c.test"})
+    assert s.groups[0].slots[0].tab==2 && s.groups[0].slots[1].tab==3 && s.groups[0].slots[2].tab==4
+    assert s.spaces[0].active==4
+    s.change(Action{op:"nextPane"})
+    assert s.spaces[0].active==2
+    s.change(Action{op:"split",text:"d.test"})
+    s.change(Action{op:"split",text:"extra.test"})
+    assert s.groups[0].slots.len()==4 && s.spaces[0].active==5 && s.tabs.len()==5
+    s.change(Action{op:"morePanes",value:1})
+    for id in 0..5u64 {s.change(Action{op:"split",text:"extra.test"})}
+    assert s.groups[0].slots.len()==8 && s.tabs.len()==10 && s.spaces[0].active==10
+}
+test "stacks turn with the split, shares belong to positions and restore" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"split",text:"b.test"})
+    s.change(Action{op:"split",text:"c.test",arg:"below"})
+    assert s.groups[0].slots[0].lane!=s.groups[0].slots[1].lane
+    assert s.groups[0].slots[1].lane==s.groups[0].slots[2].lane
+    s.change(Action{op:"paneLength",id:2,peer:3,value:4000})
+    s.change(Action{op:"paneDepth",id:3,peer:4,value:7000})
+    s.change(Action{op:"swap",id:2,value:3})
+    s.change(Action{op:"flip"})
+    let fresh=std.json.decode<State>(std.json.encode(s))?
+    assert fresh.groups[0].vertical
+    assert fresh.groups[0].slots[0].tab==3 && fresh.groups[0].slots[0].length==800
+    assert fresh.groups[0].slots[1].tab==2 && fresh.groups[0].slots[1].depth==1400
+    assert fresh.groups[0].slots[2].length==1200 && fresh.groups[0].slots[2].depth==600
+    fresh.change(Action{op:"balance"})
+    assert fresh.groups[0].slots[1].depth==1000
+    fresh.change(Action{op:"detach",id:2})
+    assert fresh.groups[0].slots.len()==2 && fresh.tabs[0].archived==0
+    fresh.change(Action{op:"close",id:4,now:4})
+    assert fresh.groups.len()==0 && fresh.spaces[0].active==3
+}
+test "inactive split groups persist and visible panes do not age out" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"split",text:"b.test"})
+    s.change(Action{op:"open",text:"d.test"})
+    assert s.spaces[0].other==0 && s.groups.len()==1
+    s.change(Action{op:"split",text:"e.test"})
+    s.change(Action{op:"split",text:"f.test"})
+    assert s.groups.len()==2
+    s.change(Action{op:"choose",id:2})
+    assert s.spaces[0].other==3
+    s.change(Action{op:"choose",id:6})
+    s.change(Action{op:"expire",now:90000})
+    assert s.groups.len()==1 && s.groups[0].slots.len()==3
+    s.change(Action{op:"newSpace"})
+    s.change(Action{op:"move",id:5,value:7})
+    assert s.groups[0].slots.len()==2
+}
+test "legacy pair order survives migration and unsplit does not resurrect it" {
+    let old=State{serial:3,spaces:[Space{id:1,name:"Old",active:3,other:2,reversed:true}],
+        tabs:[Tab{id:2,title:"Old a",space:1},Tab{id:3,title:"Old b",space:1}]}
+    old.change(Action{op:"start"})
+    assert old.groups.len()==1 && old.groups[0].slots[0].tab==2
+    old.change(Action{op:"unsplit"})
+    old.change(Action{op:"choose",id:2})
+    assert old.groups.is_empty() && old.spaces[0].other==0
+}
+test "same Space imports several groups in one transaction" {
+    let rows:Vec<Imported>=[]
+    for n in 0..6u64 {
+        rows.push(Imported {space:"One",folder:"",rank:0,title:"Tab",url:"https://a.test",
+            group:if n<3 {"a"} else {"b"},focus:n==4,vertical:n>=3})
+    }
+    let s=apply(Action{op:"importSelection",rows:move rows})
+    assert s.groups.len()==2 && s.groups[1].vertical && s.groups[0].slots.len()==3
+    assert s.spaces[1].active==7 && s.groups[1].focus==7 && s.current==1
+}
+
+test "drop edges move tabs, a center swaps or replaces and a stack can be disabled" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"background",text:"b.test"})
+    s.change(Action{op:"background",text:"c.test"})
+    s.change(Action{op:"placePane",id:3,value:2,text:"right"})
+    s.change(Action{op:"placePane",id:4,value:2,text:"above"})
+    assert s.groups[0].slots.len()==3 && s.groups[0].slots[0].tab==4
+    assert s.groups[0].slots[0].lane==s.groups[0].slots[1].lane
+    s.change(Action{op:"placePane",id:3,value:4,text:"center"})
+    assert s.groups[0].slots[0].tab==3 && s.groups[0].slots[2].tab==4
+    s.change(Action{op:"splitStacks",value:0})
+    assert s.groups[0].slots[0].lane!=s.groups[0].slots[1].lane
+    s.change(Action{op:"background",text:"d.test"})
+    s.change(Action{op:"placePane",id:5,value:3,text:"center"})
+    assert s.groups[0].slots[0].tab==5 && s.spaces[0].active==5 && s.has(0,3)
+    s.change(Action{op:"placePane",id:4,value:2,text:"left"})
+    assert s.groups[0].slots[1].tab==4
+}
+test "a split picker can restore an archived tab and resize both sides of a grid" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"open",text:"b.test"})
+    s.change(Action{op:"close",id:3})
+    s.change(Action{op:"pair",id:3,arg:"focus"})
+    assert s.groups.len()==1 && s.spaces[0].active==3 && s.tabs.any({t=>t.id==3 && t.archived==0})
+    s.change(Action{op:"split",text:"c.test"})
+    s.change(Action{op:"split",text:"d.test"})
+    s.change(Action{op:"splitGrid",value:1})
+    s.change(Action{op:"gridLength",value:3050})
+    s.change(Action{op:"gridDepth",value:5740})
+    assert s.groups[0].slots[0].length==3050 && s.groups[0].slots[3].length==6950
+    assert s.groups[0].slots[1].depth==5740 && s.groups[0].slots[2].depth==4260
+}

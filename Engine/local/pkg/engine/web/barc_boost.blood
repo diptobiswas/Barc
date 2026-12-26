@@ -1,0 +1,39 @@
+namespace web
+
+pub struct BarcSheet {pub host:str,pub style:str,pub tint:paint.BarcTint}
+
+// A Boost is scoped to a window, its top document and a site. Check
+// the real document URL during cascade, including before load and after
+// redirects. No page-owned nodes or adopted stylesheets are added or removed.
+priv fn barc_boost_sheet(h:Host,mut sheets:Vec<css.Sheet>) {
+    if h.tools.barc_boosts.is_empty() || frame_top(h,h.at)!=h.at {return}
+    let .Some(styles)=h.tools.barc_boosts.get_view(h.window_of(h.at)) else {return}
+    let u=std.url.parse(h.doc.url) catch {std.Malformed{..}=>return}
+    if !(u.scheme is "http"|"https") {return}
+    let name=u.host.ascii_lower_str()
+    let host=if name.starts_with("www.") {base.own(name[4..])} else {name.clone()}
+    for n in 0..styles.len() {
+        let rule=styles[n]
+        if host==rule.host || host.ends_with(".${rule.host}") {
+            sheets.push(css.parse_sheet(rule.style,h.doc.url))
+        }
+    }
+}
+
+// Banding and parallel image decode share this selector. Query the live
+// document even when an earlier history entry was served from cache.
+pub fn barc_tint(h:Host)->paint.BarcTint {
+    let off=paint.BarcTint{}
+    if h.tools.barc_boosts.is_empty() || frame_top(h,h.at)!=h.at {return off}
+    let .Some(styles)=h.tools.barc_boosts.get_view(h.window_of(h.at)) else {return off}
+    let u=std.url.parse(h.doc.url) catch {std.Malformed{..}=>return off}
+    if !(u.scheme is "http"|"https") {return off}
+    let name=u.host.ascii_lower_str()
+    let host=if name.starts_with("www.") {base.own(name[4..])} else {name.clone()}
+    let answer=off
+    for n in 0..styles.len() {
+        let rule=styles[n]
+        if rule.tint.active && (host==rule.host || host.ends_with(".${rule.host}")) {answer=rule.tint}
+    }
+    answer
+}

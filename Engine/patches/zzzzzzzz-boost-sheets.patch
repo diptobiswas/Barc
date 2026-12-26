@@ -1,0 +1,10 @@
+--- a/pkg/engine/web/css_sheets.blood
++++ b/pkg/engine/web/css_sheets.blood
+@@ -192,6 +192,7 @@
+     if h.tools.barc_style.get_view(h.window_of(h.at)) is .Some(theme) {
+         out.push(css.parse_sheet(theme, h.doc.url))
+     }
++    barc_boost_sheet(h,mut out)
+ }
+ priv fn push_sheet(h: Host, ix: u32, mut out: Vec<u32>) {
+     if ix == NO_SLOT { return }

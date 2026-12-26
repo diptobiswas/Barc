@@ -1,0 +1,40 @@
+--- a/pkg/app/cdp_screencast.blood
++++ b/pkg/app/cdp_screencast.blood
+@@ -24,6 +24,9 @@
+     generation:u64=0
+     resumed:bool=false
+     resume_image:bool=false
++    // On a fresh navigation the host can request painting before its UI
++    // event loop resumes. Wait for page load or a short streaming deadline.
++    wait_until:u64=0
+     bands: barcbands.State = barcbands.State{}
+ }
+ 
+@@ -47,6 +50,7 @@
+             if c.barc_saved.session==session {c.barc_saved=BarcSeed{}}
+             c.casts.push(Cast {
+                 barc, generation, resumed:resume, bands:move prior
++                wait_until:if barc && j_bool(v,"barcAwaitLoad",false) {std.u64.MAX} else {0u64}
+                 resume_image:resume && j_bool(v,"barcResumeImage",false)
+                 session, jpeg: format == "jpeg", quality: std.f64.clamp(j_num(v, "quality", 80.0), 1.0, 100.0).to_u32()
+                 width: j_num(v, "maxWidth", 0.0), height: j_num(v, "maxHeight", 0.0)
+@@ -101,6 +105,19 @@
++        // During a navigation seen.load still describes the previous page.
++        // Start the streaming deadline at commit, once parsing can begin.
++        if c.casts[i].sent==0 && c.casts[i].wait_until!=0 {
++            if c.nav.is_some() {
++                c.casts[i].wait_until=std.u64.MAX
++                due=std.num.min(due,now+CAST_GAP); continue
++            }
++            if c.casts[i].wait_until==std.u64.MAX {c.casts[i].wait_until=now+180_000_000}
++        }
+         let x: view Cast = c.casts[i]
+         let gap = if x.barc { 16_000_000u64 } else { CAST_GAP }
+         let look = if !x.barc { CAST_LOOK } else { 1_000_000_000u64 }
++        if x.sent==0 && x.wait_until>now && (c.frames[0].loading || !c.frames[0].seen.load) {
++            due=std.num.min(due,x.wait_until)
++            continue
++        }
+         if x.waiting >= x.most { due = std.num.min(due,now + CAST_GAP); continue }
+         let next = if x.sent > 0 && !x.dirty && x.marks == marks { x.at + look } else { x.at + gap }
+         if now < next { due = std.num.min(due,next); continue }

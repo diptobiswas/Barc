@@ -1,0 +1,5 @@
+Package {
+    name: "barcbands"
+    caps: []
+    deps: [Dep { name: "raster" }]
+}

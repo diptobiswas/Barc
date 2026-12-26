@@ -1,0 +1,44 @@
+--- a/pkg/app/cdp_input.blood
++++ b/pkg/app/cdp_input.blood
+@@ -105,7 +105,7 @@
+     }
+ }
+ 
+-priv fn key_command(mut c: Cdp, mut p: web.Page, v: std.json.Value) {
++priv fn key_command(mut c: Cdp, mut p: web.Page, v: std.json.Value) -> bool {
+     let mods = j_num(v, "modifiers", 0.0).to_u64()
+     let k = web.Key {
+         key: j_str(v, "key"), code: j_str(v, "code"), vk: j_num(v, "windowsVirtualKeyCode", 0.0).to_u32(), text: j_str(v, "text")
+@@ -115,9 +115,10 @@
+     }
+     c.touched = true
+     let doc = c.key_target(mut p)
+-    let h = p.open_heap(doc) ?? return
++    let h = p.open_heap(doc) ?? return true
++    let handled = false
+     match j_str(v, "type") {
+-        "keyDown" => web.user_key_down(mut p.runtimes[h.ix], k)
++        "keyDown" => handled = web.barc_key_down(mut p.runtimes[h.ix], k)
+         "rawKeyDown" => web.user_key_down(mut p.runtimes[h.ix], k, true)
+         "char" => web.user_char(mut p.runtimes[h.ix], k)
+         "keyUp" => web.user_key_up(mut p.runtimes[h.ix], k)
+@@ -125,6 +126,7 @@
+     }
+     p.close_heap(h)
+     p.follow_tab(doc, k.shift)
++    handled
+ }
+ 
+ /// Where keys go: the innermost frame that has the focus.
+@@ -201,7 +203,10 @@
+     if c.input.ignore && method is "Input.dispatchMouseEvent" | "Input.dispatchKeyEvent" | "Input.dispatchTouchEvent" { return .Some("{}") }
+     match method {
+         "Input.dispatchMouseEvent" | "Input.emulateTouchFromMouseEvent" => mouse_command(mut c, mut p, v)?
+-        "Input.dispatchKeyEvent" => key_command(mut c, mut p, v)
++        "Input.dispatchKeyEvent" => {
++            let handled = key_command(mut c,mut p,v)
++            if j_bool(v,"barcResult",false) {return .Some("{\"handled\":$handled}")}
++        }
+         "Input.insertText" => {
+             let doc = c.key_target(mut p)
+             if p.open_heap(doc) is .Some(h) { web.user_text(mut p.runtimes[h.ix], j_str(v, "text")); p.close_heap(h) }

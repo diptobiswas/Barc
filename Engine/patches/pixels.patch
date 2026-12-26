@@ -1,0 +1,30 @@
+--- a/pkg/engine/web/canvas_pixels.blood
++++ b/pkg/engine/web/canvas_pixels.blood
+@@ -76,6 +76,13 @@
+             let dst = (j * w.to_i64() + i).to_u64() * 4
+             let a = b.px[at + 3].to_u32()
+             if a == 0 { continue }
++            if a == 255 && !half && from == to {
++                bytes[dst] = b.px[at]
++                bytes[dst+1] = b.px[at+1]
++                bytes[dst+2] = b.px[at+2]
++                bytes[dst+3] = 255
++                continue
++            }
+             let channels: [f32;3] = [0.0;3]
+             for k in 0u64..3 { channels[k] = b.px[at+k].to_f32()/a.to_f32() }
+             let converted = css.convert(css.WideColor { space:cv_space(from),c:channels,a:1.0 },cv_space(to))
+@@ -129,6 +136,13 @@
+                 let at = (j * w + i).to_u64() * 4
+                 let dst = ((dy + j) * stride + dx + i).to_u64() * 4
+                 let a = if opaque { 255u8 } else { cv_read(bytes, at + 3, half) }
++                if a == 255 && !half && from == to {
++                    px[dst] = bytes[at]
++                    px[dst+1] = bytes[at+1]
++                    px[dst+2] = bytes[at+2]
++                    px[dst+3] = 255
++                    continue
++                }
+                 let channels: [f32;3] = [0.0;3]
+                 for k in 0u64..3 {
+                     let off = 2*(at+k)

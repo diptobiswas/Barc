@@ -1,0 +1,170 @@
+/// Small, frame-bounded DSP primitives. Views are byte spans into the JS
+/// heap. The caller supplies only the visible portion of each view, and
+/// takes ownership of a fresh output buffer. No user-defined conversions
+/// run here and there is no I/O on the renderer's audio path.
+namespace barcdsp
+
+const TAU:f64=6.283185307179586
+const MAX_BLOCK:u64=8192
+
+fn read(a:[u8],i:u64)->f64 {
+    if i>=a.len()/4 {return 0.0}
+    let v=std.f32.from_bits(std.bytes.load_u32_le(a,i*4)).to_f64()
+    if v.is_finite() {v} else {0.0}
+}
+fn param(a:[u8],i:u64)->f64 {
+    read(a,if a.len()==4 {0} else {i})
+}
+fn write(mut a:[u8],i:u64,x:f64) {
+    let sample=x.to_f32()
+    std.bytes.store_u32_le_slice(mut a,i*4,if sample.is_finite(){sample.to_bits()}else{0})
+}
+fn clip(v:f64,low:f64,high:f64)->f64 {
+    if v<low {low} else if v>high {high} else {v}
+}
+fn wrap(x:f64)->f64 {x-std.f64.floor(x)}
+fn factor(cents:f64)->f64 {
+    if cents==0.0 {1.0} else {std.f64.pow(2.0,clip(cents/1200.0,-32.0,32.0))}
+}
+fn lookup(a:[u8],at:f64,wrap_table:bool)->f64 {
+    let n=a.len()/4
+    if n==0 || !at.is_finite() || at<0.0 || at>=n.to_f64() {return 0.0}
+    let left=at.to_u64()
+    let u=read(a,left)
+    let t=at-left.to_f64()
+    if t==0.0 {return u}
+    let next=if left+1==n && wrap_table {0u64} else {left+1}
+    u+t*(read(a,next)-u)
+}
+
+fn osc(mode:u32,t:f64,table:[u8])->f64 {
+    match mode {
+        1 => if t<0.5 {1.0} else {-1.0}
+        2 => 2.0*wrap(t+0.5)-1.0
+        3 => 1.0-4.0*std.f64.abs(wrap(t+0.25)-0.5)
+        4 => lookup(table,t*(table.len()/4).to_f64(),true)
+        _ => std.f64.sin(TAU*t)
+    }
+}
+fn pcm16(mut out:[u8],i:u64,x:f64) {
+    let v=clip(x,-1.0,1.0)
+    let scaled=if v<0.0 {v*32768.0} else {v*32767.0}
+    std.bytes.store_u16_le_slice(mut out,i*2,scaled.to_i32().to_u16())
+}
+
+pub fn render(op:u32,config:[f64],a:[u8],b:[u8],c:[u8])->Vec<u8> {
+    if config.len()!=9 || !config[0].is_finite() || config[0]<1.0 || config[0]>MAX_BLOCK.to_f64() {return []}
+    for p in config {if !p.is_finite() || std.f64.abs(p)>1.0e30 {return []}}
+    let n=config[0].to_u64()
+    let p=config[1]
+    let q=config[2]
+    let r=config[3]
+    let out:Vec<u8>=Vec.filled(n*4,0)
+    match op {
+        0 => for i in 0..n {write(mut out,i,param(a,i)+param(b,i))}
+        1 => {
+            if q<8000.0 || q>192000.0 || r<0.0 || r>4.0 {return []}
+            let mode=r.to_u32()
+            let phase=wrap(p)
+            for i in 0..n {
+                write(mut out,i,osc(mode,phase,c))
+                phase=wrap(phase+clip(param(a,i)*factor(param(b,i))/q,-0.5,0.5))
+            }
+            for _ in 0..4 {out.push(0)}
+            write(mut out,n,phase)
+        }
+        2 => for i in 0..n {write(mut out,i,param(a,i)*param(b,i))}
+        3 => {
+            let length=(a.len()/4).to_f64()
+            let start=clip(r,0.0,length)
+            let stop=clip(config[4],start,length)
+            let loops=config[5]>0.0 && stop>start
+            let at=p
+            for i in 0..n {
+                if loops && at>=stop {at=start+(stop-start)*wrap((at-start)/(stop-start))}
+                write(mut out,i,lookup(a,at,false))
+                at+=clip(q*param(b,i)*factor(param(c,i)),0.0,192000.0)
+            }
+            for _ in 0..4 {out.push(0)}
+            write(mut out,n,at)
+        }
+        4 => {
+            // Transposed direct form II. Retain the two delay elements at
+            // the end of every block, including blocks of trailing silence.
+            let z1=config[6]
+            let z2=config[7]
+            for i in 0..n {
+                let x=read(a,i)
+                let y=clip(p*x+z1,-1.0e24,1.0e24)
+                z1=q*x-config[4]*y+z2
+                z2=r*x-config[5]*y
+                write(mut out,i,y)
+            }
+            for _ in 0..8 {out.push(0)}
+            write(mut out,n,z1)
+            write(mut out,n+1,z2)
+        }
+        5 => {
+            for i in 0..n {
+                let pan=clip(param(c,i),-1.0,1.0)
+                let mono=b.is_empty()
+                let t=if mono {(pan+1.0)*0.5} else if pan<0.0 {pan+1.0} else {pan}
+                let x=read(a,i)
+                let y=if mono {x} else {read(b,i)}
+                let l=std.f64.cos(t*TAU*0.25)
+                let h=std.f64.sin(t*TAU*0.25)
+                let v=if p==0.0 {
+                    if !mono && pan<0.0 {x+y*l} else {x*l}
+                } else if !mono && pan>=0.0 {y+x*h} else {y*h}
+                write(mut out,i,v)
+            }
+        }
+        6 => {
+            if b.len()<8 {return []}
+            let scale=((b.len()/4)-1).to_f64()*0.5
+            for i in 0..n {write(mut out,i,lookup(b,(clip(read(a,i),-1.0,1.0)+1.0)*scale,false))}
+        }
+        7 => {
+            for i in 0..n {
+                let left=read(a,i)
+                pcm16(mut out,i*2,left)
+                pcm16(mut out,i*2+1,if b.is_empty(){left}else{read(b,i)})
+            }
+        }
+        8 => {
+            // Decode little-endian interleaved integer or float PCM by
+            // channel. No parsing of compressed files on the audio thread.
+            if p<1.0 || p>32.0 || q<0.0 || q>=p || r<1.0 || r>4.0 {return []}
+            let width=r.to_u64()
+            let stride=width*p.to_u64()
+            let ch=q.to_u64()
+            if ch>=p.to_u64() || n*stride>a.len() {return []}
+            for i in 0..n {
+                let j=i*stride+ch*width
+                let value=match width {
+                    1 => (a[j].to_f64()-128.0)/128.0
+                    2 => std.bytes.load_u16_le(a,j).to_i16().to_f64()/32768.0
+                    3 => {
+                        let u=std.bytes.load_u16_le(a,j).to_u32() | (a[j+2].to_u32()<<16)
+                        (u<<8).to_i32().to_f64()/2147483648.0
+                    }
+                    _ => if config[4]==1.0 {read(a,j/4)} else {std.bytes.load_u32_le(a,j).to_i32().to_f64()/2147483648.0}
+                }
+                write(mut out,i,value)
+            }
+        }
+        9 => return spectrum(n,a,b,p)
+        10 => {
+            if r<=0.0 {return []}
+            for i in 0..n {
+                let t=clip((config[4]+i.to_f64())/r,0.0,1.0e12)
+                let v=if config[5]==2.0 {q+(p-q)*std.f64.exp(-t)}
+                      else if config[5]==1.0 && p*q>0.0 {p*std.f64.pow(q/p,clip(t,0.0,1.0))}
+                      else {p+(q-p)*clip(t,0.0,1.0)}
+                write(mut out,i,v)
+            }
+        }
+        _ => return []
+    }
+    move out
+}

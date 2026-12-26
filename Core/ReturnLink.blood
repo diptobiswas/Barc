@@ -1,0 +1,42 @@
+namespace barc
+
+// A tab that followed a link closes to its owner only after the page has
+// exhausted its own history. Keep pins, splits and orphaned tabs intact.
+fn State.return_link(mut s:State,i:u64,id:u64,now:u64) {
+    if s.spaces[i].active!=id || s.group(s.current,id)<s.groups.len() {return}
+    let parent=0u64
+    for t in s.tabs {
+        if t.id==id && t.archived==0 && t.rank==0 && t.kind=="page" {parent=t.referrer}
+    }
+    if parent==0 || parent==id || !s.tabs.any({t=>t.id==parent && t.archived==0}) {return}
+    s.archive(Action{op:"close",id,now})
+    s.select(parent,now)
+}
+
+test "an adopted page starts at its actual URL and goes back to a living owner" {
+    let s=apply(Action{op:"open",text:"first.test"})
+    s.change(Action{op:"adopt",peer:2,text:"file:///tmp/disallowed"})
+    assert s.serial==2
+    s.change(Action{op:"adopt",peer:2,text:"about:blank"})
+    assert s.tabs[0].url=="about:blank" && s.tabs[0].referrer==2
+    s.change(Action{op:"loaded",id:3,text:"https://second.test/finish"})
+    s.change(Action{op:"returnLink",id:3})
+    assert s.spaces[0].active==2 && !s.has(0,3)
+}
+
+test "return to opener preserves pins, splits and orphans" {
+    let s=apply(Action{op:"open",text:"first.test"})
+    s.change(Action{op:"open",text:"second.test",peer:2})
+    s.change(Action{op:"rank",id:3,value:1})
+    s.change(Action{op:"returnLink",id:3})
+    assert s.spaces[0].active==3
+    s.change(Action{op:"rank",id:3,value:0})
+    s.change(Action{op:"split",text:"third.test"})
+    s.change(Action{op:"choose",id:3})
+    s.change(Action{op:"returnLink",id:3})
+    assert s.spaces[0].active==3 && s.has(0,3)
+    s.change(Action{op:"close",id:4})
+    s.change(Action{op:"close",id:2})
+    s.change(Action{op:"returnLink",id:3})
+    assert s.has(0,3)
+}

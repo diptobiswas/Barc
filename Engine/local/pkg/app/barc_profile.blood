@@ -1,0 +1,90 @@
+/// Barc owns keys, persistence and consent. The renderer receives no paths,
+/// file access or profile keys. Only the root session of a private pipe can
+/// exchange the default context and only before opening a page can it restore.
+namespace app
+
+priv fn barc_pipe(f:Front)->bool {
+    f.cfg.pipe && !f.cfg.port_given && !f.cfg.private_clients && f.cfg.token!="" && !f.cfg.page.files
+}
+
+priv fn barc_root(f:Front,s:u32)->bool {
+    barc_pipe(f) && f.sessions[s].live && f.sessions[s].sid=="" &&
+        f.sessions[s].kind is .Browser && f.peers[f.sessions[s].peer].pipe
+}
+
+priv fn barc_dirty(mut f:Front,ctx:u64) needs { std.sys.Poll, Sys } {
+    if ctx!=0 || !barc_pipe(f) {return}
+    for n in 0..f.sessions.len() {
+        let s=n.to_u32()
+        if barc_root(f,s) {tell(mut f,s,"Browser.barcStorageChanged","{}")}
+    }
+}
+
+priv fn barc_snapshot(f:Front)->str needs {std.sys.Clock} fails {CdpError} {
+    let now=std.sys.Clock.wall().ns/1000000000
+    let cookies=jar_of(f,0)
+    cookies.retain { c => c.expires is .Some(exp) && exp>now }
+    let data="{\"version\":1,\"cookies\":${cookies_json(cookies)},\"storage\":["
+    let count=0u64
+    f.contexts[0].storage.for_each { origin,items =>
+        if data.len()<=PROFILE_MAX && items!="{}" && (origin.starts_with("https://") || origin.starts_with("http://")) {
+            if count!=0 {data.push(",")}
+            data.push("[${q(origin)},$items]")
+            count+=1
+        }
+    }
+    data.push("],\"databases\":[")
+    let first=true
+    for db in f.contexts[0].databases {
+        if !db.origin.starts_with("https://") && !db.origin.starts_with("http://") {continue}
+        if !first {data.push(",")}
+        first=false
+        data.push(database_frame(db))
+        if data.len()>PROFILE_MAX {break}
+    }
+    data.push("]}")
+    if data.len()>PROFILE_MAX || count>4096 {fail cdp_fail("Profile exceeds local storage limit")}
+    data
+}
+
+priv fn barc_restore(mut f:Front,source:str) needs { std.sys.Clock } fails { CdpError } {
+    if !f.targets.is_empty() || source.len()>PROFILE_MAX {fail cdp_fail("Restore requires an empty browser")}
+    let v=std.json.Value.parse(source) ?? fail cdp_params("Invalid saved profile")
+    let stores=j_at(v,"storage")
+    let dbs=j_at(v,"databases")
+    if j_num(v,"version",0.0)!=1.0 || !stores.is_array() || stores.len()>4096 || !dbs.is_array() ||
+        !j_at(v,"cookies").is_array() {fail cdp_params("Unsupported saved profile")}
+    let now=std.sys.Clock.wall().ns/1000000000
+    let cookies=cookies_of(j_at(v,"cookies"))
+    cookies.retain { c => c.expires is .Some(exp) && exp>now }
+    let storage=Map<str,str>.new()
+    for i in 0..stores.len() {
+        let entry=stores.at_view(i) ?? continue
+        if entry.at_view(0) is .Some(o) && entry.at_view(1) is .Some(items) {
+            let origin=o.as_str() ?? continue
+            if !items.is_object() || origin_of(origin)!=origin {continue}
+            if !origin.starts_with("https://") && !origin.starts_with("http://") {continue}
+            storage.insert(base.own(origin),items.to_owned().encode())
+        }
+    }
+    let databases:Vec<web.DatabaseImage>=[]
+    for i in 0..dbs.len() {
+        let sourceDb=dbs.at_view(i) ?? continue
+        let db=database_image(sourceDb.to_owned())
+        if !db.origin.starts_with("https://") && !db.origin.starts_with("http://") {continue}
+        if origin_of(db.origin)!=db.origin || !web.replace_image(mut databases,move db) {
+            fail cdp_params("Invalid database in saved profile")
+        }
+    }
+    f.contexts[0].cookies=cookies_json(cookies)
+    f.contexts[0].storage=move storage
+    f.contexts[0].databases=move databases
+}
+
+priv fn barc_profile(mut f:Front,s:u32,method:str,params:std.json.Value)->str
+    needs { std.sys.Clock } fails { CdpError } {
+    if !barc_root(f,s) || f.contexts.is_empty() {fail cdp_fail("Only the private Barc pipe can access the profile")}
+    if method=="Browser.barcSnapshot" {return barc_snapshot(f)?}
+    barc_restore(mut f,j_str(params,"data"))?
+    "{}"
+}

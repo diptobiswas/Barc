@@ -1,0 +1,40 @@
+/// Opt-in Barc surface. Only the private connection sees deltas. When a
+/// client parks a frame we can retain a single table of band signatures.
+/// The caller must present the exact stream and frame number to resume it.
+namespace app
+
+priv struct BarcSeed {
+    session:u32=0
+    tag:str=""
+    bands:barcbands.State=barcbands.State{}
+}
+
+priv fn barc_frame(mut c:Cdp,i:u64,move frame:raster.Bitmap,clip:base.Rect,at:f64) {
+    let width=frame.w
+    let height=frame.h
+    let d=barcbands.measure(c.casts[i].bands,frame)
+    let same=d.top>=d.bottom
+    let resume=c.casts[i].resumed && c.casts[i].sent==0
+    // A resume still rasterizes and checks the new document. Only the
+    // transport is skipped when every band matches the host's bitmap.
+    if same && !resume {return}
+    let encoded=""
+    // AppKit presents a decoded PNG faster than a CPU-composed bitmap for
+    // a small compressed page. Apply that preference only on resumption.
+    let full=resume && c.casts[i].resume_image
+    let top=if full {0u64} else {d.top}
+    let bottom=if full {height.to_u64()} else {d.bottom}
+    if !same {
+        let strip=barcbands.crop(move frame,top,bottom)
+        let bytes=try {paint.png_encode(move strip)?} catch { _ => return }
+        encoded=std.enc.base64_str(bytes,.Standard)
+    }
+    c.casts[i].bands=move d.next
+    c.casts[i].sent+=1
+    c.casts[i].waiting+=1
+    let session=c.casts[i].session
+    let gen=c.casts[i].generation
+    let serial=c.casts[i].sent
+    let meta="{\"offsetTop\":0,\"pageScaleFactor\":1,\"deviceWidth\":${num(clip.w.to_f64())},\"deviceHeight\":${num(clip.h.to_f64())},\"scrollOffsetX\":${num(clip.x.to_f64())},\"scrollOffsetY\":${num(clip.y.to_f64())},\"timestamp\":${num(at)},\"barcTop\":$top,\"barcWidth\":$width,\"barcHeight\":$height,\"barcGeneration\":$gen,\"barcResume\":$resume,\"barcSame\":$same}"
+    c.emit_to(session,"Page.screencastFrame","{\"data\":\"$encoded\",\"metadata\":$meta,\"sessionId\":$serial}")
+}

@@ -1,0 +1,74 @@
+namespace barc
+
+// Compare candidates in CSS pixels, before the Mac transforms or clips a
+// rectangle to the current viewport. Keep the first equal-scoring row.
+@export("barc_pick_score")
+pub fn pick_score(w:f64,h:f64,vw:f64,vh:f64,image:bool,inline_text:bool,shadow:bool,deeper:bool)->f64 {
+    if vw<=0.0 || vh<=0.0 || w<=0.0 || h<=0.0 {return -1.0}
+    if deeper {
+        if w<8.0 || h<8.0 || (w>=vw && h>=vh) {return -1.0}
+        return 1.0
+    }
+    if shadow {return -1.0}
+    let score=(w+h)/1000.0
+    if w<100.0 || h<100.0 {score-=5.0}
+    if w>=vw {score-=5.0}
+    if h>=vh {score-=5.0}
+    if w*h>0.7*vw*vh {score-=5.0}
+    if image {score+=5.0}
+    if inline_text {score-=10.0}
+    score
+}
+
+// 0 selects a hit from the stack, 1 paints a rectangle and 2 cancels
+// a narrow drag. Width and height are already clipped to the viewport.
+@export("barc_pick_drag")
+pub fn pick_drag(dx:f64,dy:f64,width:f64,height:f64)->u32 {
+    if dx*dx+dy*dy<16.0 {return 0}
+    if width>=8.0 && height>=8.0 {1} else {2}
+}
+
+@export("barc_pick_menu_x")
+pub fn pick_menu_x(left:f64,right:f64,width:f64,menu:f64)->f64 {
+    if right+4.5+menu<=width-8.0 {return right+4.5}
+    if left-4.5-menu>=8.0 {return left-4.5-menu}
+    if width-menu<16.0 {8.0} else {width-menu-8.0}
+}
+
+test "capture retains eligible cards over clickable lines unless Option is held" {
+    let card=pick_score(300.0,300.0,980.0,776.0,false,false,false,false)
+    assert card>pick_score(300.0,170.0,980.0,776.0,false,false,false,false)
+    assert card<pick_score(100.0,100.0,980.0,776.0,true,false,false,false)
+    assert pick_score(120.0,20.0,980.0,776.0,false,true,false,false)<0.0
+    assert pick_score(120.0,20.0,980.0,776.0,false,true,false,true)>0.0
+    assert pick_score(120.0,100.0,980.0,776.0,false,false,true,false)<0.0
+    assert pick_score(120.0,32.0,980.0,776.0,false,false,true,true)>0.0
+    assert pick_score(980.0,776.0,980.0,776.0,false,false,false,true)<0.0
+}
+
+test "capture handles partial drags and positions the menu on either side or within" {
+    assert pick_drag(2.0,3.0,2.0,3.0)==0
+    assert pick_drag(3.0,-3.0,3.0,3.0)==2
+    assert pick_drag(8.0,-12.0,8.0,8.0)==1
+    assert pick_menu_x(20.0,240.0,980.0,273.0)==244.5
+    assert pick_menu_x(680.0,970.0,980.0,273.0)==402.5
+    assert pick_menu_x(10.0,970.0,980.0,273.0)==699.0
+}
+
+fn Settings.portrait(mut s:Settings,a:Action) {
+    if (a.text is "website"|"color"|"wallpaper") && a.value<=10000 && a.peer<=1 {
+        s.portraitBackground=a.text.clone()
+        s.portraitPosition=a.value
+        s.portraitWatermark=a.peer==1
+    }
+}
+
+test "portrait settings keep one selection and preserve it across invalid inputs" {
+    let s=apply(Action{op:"initial"})
+    assert s.settings.portraitBackground=="website" && s.settings.portraitWatermark
+    assert s.settings.portraitPosition==5000
+    s.change(Action{op:"portrait",text:"color",value:2500})
+    s.change(Action{op:"portrait",text:"wallpaper",value:10001,peer:1})
+    s.change(Action{op:"portrait",text:"file",value:3000})
+    assert s.settings.portraitBackground=="color" && s.settings.portraitPosition==2500 && !s.settings.portraitWatermark
+}

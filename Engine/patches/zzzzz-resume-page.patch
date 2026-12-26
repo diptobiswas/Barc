@@ -1,0 +1,10 @@
+--- a/pkg/app/cdp_page.blood
++++ b/pkg/app/cdp_page.blood
+@@ -116,6 +116,7 @@
+     /// Console calls and exceptions of the documents there are.
+     past: Vec<Said> = []
+     casts: Vec<Cast> = []
++    barc_saved:BarcSeed=BarcSeed{}
+     /// The worker whose session sent the command that runs, 0 for the page.
+     home: u32 = 0
+     /// It sees the whole page: `PageSess.whole`.

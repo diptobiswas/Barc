@@ -1,0 +1,18 @@
+--- a/pkg/engine/web/win_popup.blood
++++ b/pkg/engine/web/win_popup.blood
+@@ -224,6 +224,7 @@
+         }
+     }
+     if rt.host.view.no_popups || rt.host.view.leaving || !rt.host.o.scripts { rt.host.note("window.open blocked: $to"); return js.NULL }
++    if !barc_new_window(mut rt.host,to) {return js.NULL}
+     let name = if blank { "" } else { base.own(target) }
+     if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
+     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }
+@@ -256,6 +257,7 @@
+         if doc != NO_SLOT { if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url) }; return true }
+     }
+     if rt.host.view.no_popups { rt.host.note("popup blocked: $url"); return true }
++    if !barc_new_window(mut rt.host,url) {return true}
+     let name = if blank { "" } else { target }
+     if apart { open_apart(mut rt.host, url, quiet, name); return true }
+     if rt.host.tops.len() >= MAX_WINDOWS || !rt.host.o.scripts { return true }

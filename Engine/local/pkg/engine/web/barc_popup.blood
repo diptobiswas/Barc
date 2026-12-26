@@ -1,0 +1,31 @@
+namespace web
+
+/// One new window per transient activation. Existing named targets are
+/// handled before this point. A site exception applies only to that host.
+pub struct BarcOpening {
+    pub window:u32
+    pub url:str
+    pub denied:bool
+}
+
+priv fn barc_site_allowed(h:Host)->bool {
+    if h.tools.barc_window_hosts.is_empty() {return false}
+    let u=std.url.parse(h.doc.url) catch {std.Malformed{..}=>return false}
+    if !(u.scheme is "http"|"https") {return false}
+    let host=if u.host.starts_with("www.") {base.own(u.host[4..])} else {u.host.clone()}
+    h.tools.barc_window_hosts.any({site=>site==host})
+}
+
+priv fn barc_new_window(mut h:Host,requested:str)->bool {
+    if !h.tools.barc_windows {return true}
+    let url=if requested.is_empty() {"about:blank"} else {base.own(requested)}
+    if url.len()>16384 || !(url=="about:blank" || url.starts_with("http://") || url.starts_with("https://")) {
+        return false
+    }
+    let allowed=take_activation(mut h) || barc_site_allowed(h)
+    let window=h.window_of(h.at)
+    if h.tools.barc_openings.len()<128 {
+        h.tools.barc_openings.push(BarcOpening{window,url:move url,denied:!allowed})
+    }
+    allowed
+}

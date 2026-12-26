@@ -1,0 +1,43 @@
+namespace web
+
+// Only an explicitly instrumented Barc document sees this native. It can
+// evaluate fixed modules compiled into the engine, never a string
+// from a page. All other operations take numeric configuration and ordinary
+// ArrayBuffer views. No spans are held across calls back into JavaScript.
+priv fn barc_install_audio(mut rt:js.Runtime) {
+    let mod=rt.add_mod(js.NativeMod{f:barc_audio_call})
+    rt.define_global("__barcAudio",rt.new_native(mod,0,"__barcAudio",1))
+}
+
+priv fn barc_audio_call(mut rt:js.Runtime,id:u32,base:u32,argc:u32)->bool {
+    let a=js.Args{base,argc}
+    rt.ret=barc_audio_invoke(mut rt,a) catch { js.Throw{v}=>return rt.threw(v) }
+    true
+}
+
+priv fn barc_audio_invoke(mut rt:js.Runtime,a:js.Args)->js.Value fails {js.Throw} {
+    let tag=rt.arg(a,0)
+    if !tag.is_number() || !tag.as_num().is_finite() {fail rt.type_error("Expected a DSP operation")}
+    if tag.as_num()== -2.0 {
+        return rt.eval_external(BARC_PEER_SOURCE,"barc:peer")?
+    }
+    if tag.as_num()== -1.0 {
+        return rt.eval_external(BARC_AUDIO_SOURCE,"barc:audio")?
+    }
+    if tag.as_num()<0.0 || tag.as_num()>10.0 {fail rt.range_error("Unknown DSP operation")}
+    let config:Vec<f64>=[]
+    for i in 0..9 {
+        let v=rt.arg(a,4+i.to_u32())
+        if !v.is_undefined() && !v.is_number() {fail rt.type_error("Expected a numeric configuration")}
+        config.push(if v.is_number(){v.as_num()}else{0.0})
+    }
+    let .Some(x)=rt.buffer_span(rt.arg(a,1)) else {fail rt.type_error("Invalid audio view")}
+    let .Some(y)=rt.buffer_span(rt.arg(a,2)) else {fail rt.type_error("Invalid second view")}
+    let .Some(z)=rt.buffer_span(rt.arg(a,3)) else {fail rt.type_error("Invalid third view")}
+    let out=barcdsp.render(tag.as_num().to_u32(),config,
+        rt.buffers[x.0].view_of()[x.1..x.1+x.2],
+        rt.buffers[y.0].view_of()[y.1..y.1+y.2],
+        rt.buffers[z.0].view_of()[z.1..z.1+z.2])
+    if out.is_empty() {fail rt.range_error("Unsupported audio block")}
+    rt.bytes_object(move out,false)?
+}

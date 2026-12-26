@@ -1,0 +1,23 @@
+namespace app
+
+// This command accepts pairs of URL and title. A stale response or failed
+// check must leave the current document and its journal intact.
+priv fn barc_reopen(mut p:web.Page,window:u32,v:std.json.Value) fails { CdpError } {
+    let index=j_num(v,"position",-1.0)
+    let values=j_at(v,"entries")
+    if !values.is_array() || values.len()>100 || values.len()%2!=0 ||
+       index<0.0 || index>=50.0 || std.f64.floor(index)!=index {
+        fail cdp_params("Invalid navigation record")
+    }
+    let urls:Vec<str>=[]
+    let names:Vec<str>=[]
+    for i in 0..values.len()/2 {
+        let url=(values.at_view(2*i) ?? fail cdp_params("Missing URL")).as_str() ?? ""
+        let name=(values.at_view(2*i+1) ?? fail cdp_params("Missing title")).as_str() ?? ""
+        urls.push(base.own(url))
+        names.push(base.own(name))
+    }
+    if !p.host.barc_history(window,urls,names,index.to_u64()) {
+        fail cdp_params("Navigation record does not belong to this page")
+    }
+}

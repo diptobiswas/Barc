@@ -1,0 +1,45 @@
+namespace app
+
+// Parse before replacing the live map. A malformed update leaves the
+// previous styles intact. Scripts are not accepted by this protocol method.
+priv fn barc_boosts(mut p:web.Page,window:u32,v:std.json.Value) fails {CdpError} {
+    let items=j_at(v,"styles")
+    if !items.is_array() || items.len()>4096 || items.len()%2!=0 {fail cdp_params("Invalid Boost list")}
+    let tints=j_at(v,"tints")
+    if v.get_view("tints").is_some() && (!tints.is_array() || tints.len()!=items.len()/2) {
+        fail cdp_params("Invalid Boost tints")
+    }
+    let map:Vec<web.BarcSheet>=[]
+    let ix=0u64
+    let size=0u64
+    while ix<items.len() {
+        let host=(items.at_view(ix) ?? fail cdp_params("Missing Boost host")).as_str() ?? ""
+        let style=(items.at_view(ix+1) ?? fail cdp_params("Missing stylesheet")).as_str() ?? ""
+        if host.is_empty() || host.len()>512 || host.contains("/") || host.contains("@") || host.contains("*") {
+            fail cdp_params("Invalid Boost host")
+        }
+        let tint=paint.BarcTint{}
+        if tints.at_view(ix/2) is .Some(values) {
+            if !values.is_array() || !(values.len()==6 || values.len()==0) {fail cdp_params("Invalid Boost tint")}
+            if values.len()==6 {
+                let x:[f32;6]=[0.0;6]
+                for k in 0..6 {
+                    let value=(values.at_view(k) ?? fail cdp_params("Invalid Boost entry")).as_f64() ?? fail cdp_params("Invalid Boost number")
+                    if !(value >= (if k==4 { -0.2 } else {0.0}) && value<=1.0) {fail cdp_params("Invalid Boost range")}
+                    x[k]=value.to_f32()
+                }
+                tint=paint.BarcTint{active:true,hue:x[0],offset:x[1],added:x[2],kept:x[3],low:x[4],scale:x[5]}
+            }
+        }
+        size+=style.len()
+        if style.is_empty() || style.len()>1_048_576 || size>8_388_608 {fail cdp_params("Invalid Boost length")}
+        map.push(web.BarcSheet{host:host.ascii_lower_str(),style:style.clone(),tint})
+        ix+=2
+    }
+    if ix==0 {let _=p.host.tools.barc_boosts.remove(window)}
+    else {p.host.tools.barc_boosts.insert(window,move map)}
+    for i in 0u32..p.host.documents() {
+        if p.host.window_of(i)!=window {continue}
+        p.host.view_at(i) { mut view => view.sheets_dirty=true }
+    }
+}

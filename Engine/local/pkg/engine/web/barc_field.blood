@@ -1,0 +1,36 @@
+namespace web
+
+/// Map UTF-16 offsets into the bytes used by the active control's shaper.
+/// Keep password glyphs and the original value in the document process.
+priv fn barc_field_offsets(s:str, a:u32, b:u32, masked:bool) -> (u64,u64) {
+    let from=unit_to_byte(s,a)
+    let to=unit_to_byte(s,b)
+    if !masked {return (from,to)}
+    let left:u64=0
+    let right:u64=0
+    for _ in s[..from].chars() {left+="•".len()}
+    for _ in s[..to].chars() {right+="•".len()}
+    (left,right)
+}
+
+priv fn barc_field(h:Host) -> paint.FieldRange {
+    let n=input_focused(h)
+    if !n.is_some() || !h.doc.is_element(n,base.atom.TEXTAREA) && !h.doc.is_element(n,base.atom.INPUT) {
+        return paint.FieldRange {}
+    }
+    let is_input=h.doc.is_element(n,base.atom.INPUT)
+    let kind=if is_input {input_type(h.doc,n)} else {"textarea"}
+    if !(kind is "text" | "textarea" | "search" | "tel" | "url" | "email" | "password" | "number") {
+        return paint.FieldRange {}
+    }
+    let out=paint.FieldRange {node:n.ix}
+    let .Some(i)=h.html_api.fields.lookup(html_key(h,n)) else {return out}
+    let f:view FieldState=h.html_api.data[i]
+    let pos=if f.dirty {barc_field_offsets(f.value,f.start,f.end,kind=="password")}
+        else if is_input {barc_field_offsets(h.doc.attr(n,base.atom.VALUE) ?? "",f.start,f.end,kind=="password")}
+        else {barc_field_offsets(h.doc.text_content(n),f.start,f.end,false)}
+    out.start=pos.0
+    out.end=pos.1
+    out.reverse=f.direction=="backward"
+    out
+}

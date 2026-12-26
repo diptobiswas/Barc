@@ -1,0 +1,10 @@
+--- a/pkg/engine/web/inspect.blood
++++ b/pkg/engine/web/inspect.blood
+@@ -83,6 +83,7 @@
+     pub barc_window_hosts:Vec<str>=[]
+     pub barc_openings:Vec<BarcOpening>=[]
+     pub barc_style: Map<u32, str> = Map.new()
++    pub barc_boosts:Map<u32,Vec<BarcSheet>> = Map.new()
+     /// A window whose script closed it, though no script had opened it: its context.
+     pub closing: Option<u32> = .None
+     /// How many windows have had a number, and the clients' names of those there are, by context.

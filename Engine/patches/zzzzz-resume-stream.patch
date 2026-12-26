@@ -1,0 +1,46 @@
+--- a/pkg/app/cdp_screencast.blood
++++ b/pkg/app/cdp_screencast.blood
+@@ -21,6 +21,9 @@
+     at: u64 = 0
+     barc: bool = false
+     dirty: bool = false
++    generation:u64=0
++    resumed:bool=false
++    resume_image:bool=false
+     bands: barcbands.State = barcbands.State{}
+ }
+ 
+@@ -36,14 +39,31 @@
+             if !(format is "" | "png" | "jpeg") { fail cdp_params("Invalid screencast format: $format") }
+             c.casts.retain { x => x.session != session }
+             if c.casts.len() >= 16 { fail cdp_fail("Too many screencasts") }
++            let barc=format != "jpeg" && j_bool(v,"barcSurface",false)
++            let generation=if barc { std.f64.clamp(j_num(v,"barcGeneration",0.0),0.0,4294967295.0).to_u64() } else {0u64}
++            let resume=generation>0 && c.barc_saved.session==session && c.barc_saved.tag!=""
++                && j_str(v,"barcResume")==c.barc_saved.tag
++            let prior=if resume { c.barc_saved.bands.clone() } else {barcbands.State{}}
++            if c.barc_saved.session==session {c.barc_saved=BarcSeed{}}
+             c.casts.push(Cast {
+-                barc: format != "jpeg" && j_bool(v,"barcSurface",false)
++                barc, generation, resumed:resume, bands:move prior
++                resume_image:resume && j_bool(v,"barcResumeImage",false)
+                 session, jpeg: format == "jpeg", quality: std.f64.clamp(j_num(v, "quality", 80.0), 1.0, 100.0).to_u32()
+                 width: j_num(v, "maxWidth", 0.0), height: j_num(v, "maxHeight", 0.0)
+                 every: std.f64.max(1.0, j_num(v, "everyNthFrame", 1.0)).to_u64(), most: std.f64.clamp(j_num(v, "maxFramesInFlight", 2.0), 1.0, 60.0).to_u64()
+             })
+         }
+-        "Page.stopScreencast" => c.casts.retain { x => x.session != session }
++        "Page.stopScreencast" => {
++            if c.barc_saved.session==session {c.barc_saved=BarcSeed{}}
++            if j_bool(v,"barcRetain",false) {
++                for cast in c.casts {
++                    if cast.session==session && cast.barc && cast.generation>0 && cast.sent>0 {
++                        c.barc_saved=BarcSeed{session,tag:"${cast.generation}:${cast.sent}",bands:cast.bands.clone()}
++                    }
++                }
++            }
++            c.casts.retain { x => x.session != session }
++        }
+         _ => for x in mut c.casts { if x.session == session && x.waiting > 0 { x.waiting -= 1 } }
+     }
+     "{}"

@@ -1,0 +1,161 @@
+namespace barc
+
+@derive(std.Json)
+struct KeyPress {
+    key:str
+    modifiers:u64
+}
+@derive(std.Json)
+struct KeyChoice {
+    action:str
+    keys:Vec<KeyPress>=[]
+    priority:str=""
+}
+@derive(std.Json)
+struct KeyFile { entries:Vec<KeyChoice>, gestures:Vec<Preference>=[], importing:bool=false, undo:str="" }
+
+fn Settings.assign(mut p:Settings,record:str) {
+    if record.len()>1048576 {return}
+    let changes=std.json.decode<KeyFile>(record) ?? return
+    if changes.entries.len()>512 {return}
+    let seen=Set<str>.new()
+    for row in changes.entries {
+        if row.action.len()==0 || row.action.len()>96 || seen.contains(row.action)
+            || row.keys.len()>32 || !(row.priority is ""|"low"|"overrideWebView"|"promptAfterConsumedByWebView") {return}
+        let _=seen.insert(row.action.clone())
+        for k in row.keys {
+            if k.key.len()==0 || k.key.len()>16 || k.modifiers & 0x1e0000 != k.modifiers {return}
+        }
+    }
+    if changes.importing {
+        if changes.gestures.len()>4 || changes.undo.len()>393216 {return}
+        for g in changes.gestures {
+            if !(g.name is "peek"|"shiftPeek"|"littleLinks"|"globalLittle") || seen.contains(g.name) {return}
+            let _=seen.insert(g.name.clone())
+        }
+        for g in changes.gestures {p.set_flag(g.name.clone(),g.value)}
+        p.keyUndo=changes.undo.clone()
+    }
+    p.bindings=changes.entries.clone()
+}
+
+// The recorder uses NSEvent's four non-locking modifier bits. Bare Esc
+// cancels. Delete clears even with Shift. Ordinary unmodified typing can
+// never be recorded as a browser shortcut.
+@export("barc_key_record")
+pub fn key_record(code:u32, flags:u64, scalar:u32)->u32 {
+    let mods=flags & 0x1e0000
+    if code==53 && mods==0 {return 1}
+    if (code==51 || code==117) && mods & 0x1c0000 == 0 {return 2}
+    if scalar==0 {return 0}
+    if mods & 0x1c0000 != 0 || code==53 || scalar==9 || (scalar>=0xf700 && scalar<=0xf71f) {return 3}
+    0
+}
+
+fn key_default(id:str)->str {
+    match id {
+        "toggleSidebar"|"toggleToolbar"|"addSplitView"|"closeSplitPane"|"devTools"|"inspectElement"
+        |"pinTab"|"print"|"viewSource"|"joinNextMeeting"|"toggleDeveloperMode"|"revealTab" => "promptAfterConsumedByWebView"
+        "newTab"|"newWindow"|"newIncognitoWindow"|"closeTab"|"closeWindow"|"reopenClosedTab"|"editURL"
+        |"nextTab"|"previousTab"|"recentTab"|"recentTabBackward"|"newLittleWindow"|"promoteLittleWindow"
+        |"copyURL"|"copyURLMarkdown"|"copyURLQuote"|"openExtensions"|"pasteAndGo"
+        |"focusPaneLeft"|"focusPaneRight"|"focusPaneUp"|"focusPaneDown"
+        |"piNewWindowChooser" => "overrideWebView"
+        _ => if id.starts_with("moveTabToSpace") || id.starts_with("pinnedTab") {"overrideWebView"} else {"low"}
+    }
+}
+@export("barc_key_priority")
+pub fn key_priority(input:[u8])->u32 {
+    let name=std.text.from_utf8_slice(input) ?? return 0
+    match key_default(name) {
+        "overrideWebView"=>2
+        "promptAfterConsumedByWebView"=>1
+        _=>0
+    }
+}
+
+// 0 passes the event to the ordinary responder. 1 is a browser action,
+// 2 dispatches to a page and handles a declined shortcut, 3 also offers
+// a second press when a site consumed the original. Never let key repeat
+// accept an offer or let a consumed key fall through to AppKit's menu.
+@export("barc_key_route")
+pub fn key_route(priority:u32, page:bool, active:bool, offered:bool, repeat_key:bool)->u32 {
+    if !active {return 0}
+    if !page || priority==2 {return 1}
+    if priority==1 && !repeat_key {return if offered {1} else {3}}
+    2
+}
+
+test "shortcut record, clear and cancel respect modifiers and typing" {
+    assert key_record(53,0,27)==1
+    assert key_record(53,1<<17,27)==3
+    assert key_record(51,1<<17,8)==2
+    assert key_record(51,1<<20,8)==3
+    assert key_record(45,1<<17,78)==0
+    assert key_record(45,1703936,78)==3
+    assert key_record(124,0,0xf703)==3
+    assert key_record(48,0,9)==3
+}
+test "website first, use both and browser first remain distinct" {
+    assert key_default("newWindow")=="overrideWebView"
+    assert key_default("addSplitView")=="promptAfterConsumedByWebView"
+    assert key_default("openLibrary")=="low"
+    assert key_route(2,true,true,false,false)==1
+    assert key_route(1,true,true,false,false)==3
+    assert key_route(1,true,true,true,false)==1
+    assert key_route(1,true,true,true,true)==2
+    assert key_route(0,true,true,true,false)==2
+    assert key_route(0,false,true,true,false)==1
+    assert key_route(2,true,false,true,false)==0
+}
+test "binding personalization stores explicit clears and rejects malformed batches atomically" {
+    let s=State{}
+    s.change(Action{op:"keymap",text:r#"{"entries":[{"action":"newWindow","keys":[{"key":"n","modifiers":1703936}],"priority":"overrideWebView"},{"action":"newLittleWindow","keys":[]}]}"#})
+    assert s.settings.bindings.len()==2 && s.settings.bindings[1].keys.is_empty()
+    let prior=std.json.encode(s.settings.bindings)
+    for bad in [r#"{"entries":[{"action":"a"},{"action":"a"}]}"#,r#"{"entries":[{"action":"a","priority":"unknown"}]}"#,r#"{"entries":[{"action":"a","keys":[{"key":"q","modifiers":2}]}]}"#] {
+        s.change(Action{op:"keymap",text:bad.clone()})
+        assert std.json.encode(s.settings.bindings)==prior
+    }
+    s.change(Action{op:"keymap",text:r#"{"entries":[]}"#})
+    assert s.settings.bindings.is_empty()
+}
+
+fn Settings.window_order(mut p:Settings,order:str) {
+    if order.len()==4 && order.contains("1") && order.contains("2") && order.contains("3") && order.contains("4") {
+        p.windowOrder=order.clone()
+    }
+}
+
+test "new window order must be a complete permutation" {
+    let s=State{}
+    s.change(Action{op:"windowOrder",text:"1342"})
+    for bad in ["1","1123","123X","12345"] {
+        s.change(Action{op:"windowOrder",text:bad.clone()})
+    }
+    assert s.settings.windowOrder=="1342"
+}
+
+test "a split note keeps the original page and focuses the new document" {
+    let s=State{}
+    s.change(Action{op:"open",text:"https://test.invalid/read"})
+    let page=s.spaces[0].active
+    s.change(Action{op:"splitNote"})
+    assert s.groups.len()==1 && s.spaces[0].active!=page
+    assert s.groups[0].slots[0].tab==page && s.groups[0].slots[1].tab==s.spaces[0].active
+    assert s.tabs.any({t=>t.kind=="note"})
+}
+
+test "shortcut import saves the gesture and undo record in the same atomic step" {
+    let s=State{}
+    s.change(Action{op:"keymap",text:r#"{"entries":[{"action":"newTab"}],"gestures":[{"name":"peek","value":false}],"importing":true,"undo":"saved"}"#})
+    assert !s.settings.enabled("peek",true) && s.settings.keyUndo=="saved"
+    let prior=std.json.encode(s.settings)
+    for invalid in [r#"{"entries":[],"gestures":[{"name":"peek","value":true},{"name":"local","value":true}],"importing":true}"#,
+      r#"{"entries":[],"gestures":[{"name":"peek","value":true},{"name":"peek","value":false}],"importing":true}"#] {
+        s.change(Action{op:"keymap",text:invalid.clone()})
+        assert std.json.encode(s.settings)==prior
+    }
+    s.change(Action{op:"keymap",text:r#"{"entries":[]}"#})
+    assert s.settings.keyUndo=="saved" && s.settings.bindings.is_empty()
+}

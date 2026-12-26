@@ -1,0 +1,73 @@
+namespace barc
+
+// Ordinary windows share a workspace but each keeps its selected Space and
+// visible panes. A stand-alone window has only local tabs and points back to
+// a real profile for website data.
+fn State.window_action(mut s:State,a:Action,i:u64) {
+    match a.op {
+        "standalone" => {
+            s.welcome=false
+            s.spaces[i].name="This Window"
+            s.spaces[i].profile=std.num.max(1,a.value)
+            s.spaces[i].theme=a.id%8
+            s.sidebar=a.arg!="little"
+        }
+        "launchPins" => {
+            if s.settings.enabled("resetPinsAtLaunch",false) {
+                for t in mut s.tabs {
+                    if t.kind=="page" && t.rank>0 && t.archived==0 && is_url(t.home) && t.url!=t.home {
+                        t.url=t.home.clone()
+                        t.title=t.url.clone()
+                    }
+                }
+            }
+        }
+        "take" => {
+            let t=a.payload ?? return
+            if t.kind!="page" || !is_url(t.url) {return}
+            let id=s.next()
+            let accepted=Tab{id,space:s.current,title:t.title.clone(),label:t.label.clone(),
+                home:t.url.clone(),url:t.url.clone(),zoom:t.zoom,muted:t.muted,touched:a.now}
+            let list:Vec<Tab>=[accepted]
+            for item in s.tabs {list.push(item.clone())}
+            s.tabs=move list
+            s.spaces[i].active=id
+            s.welcome=false
+        }
+        "give" => {
+            for t in s.tabs {
+                if t.id==a.id && (t.rank!=0 || t.archived!=0 || t.kind!="page") {return}
+            }
+            s.tabs.retain {t=>t.id!=a.id}
+            for w in mut s.spaces {
+                if w.active==a.id {w.active=w.other;w.other=0}
+                if w.other==a.id {w.other=0}
+            }
+        }
+        _ => {}
+    }
+}
+test "moving a Today page preserves its title and zoom without an archive or pin" {
+    let s=apply(Action{op:"open",text:"https://example.com"})
+    s.change(Action{op:"zoom",id:2,value:125})
+    let t=s.tabs[0].clone()
+    s.change(Action{op:"give",id:2})
+    assert s.tabs.is_empty() && s.spaces[0].active==0
+    let b=apply(Action{op:"standalone",value:17,arg:"little"})
+    b.change(Action{op:"take",payload:.Some(t)})
+    assert b.spaces[0].profile==17 && !b.sidebar && b.tabs[0].zoom==125
+    b.change(Action{op:"rank",id:2,value:1})
+    b.change(Action{op:"give",id:2})
+    assert b.tabs.len()==1
+}
+
+test "pinned pages keep a detour across launch unless reset is enabled" {
+    let s=apply(Action{op:"open",text:"https://example.com/home"})
+    s.change(Action{op:"rank",id:2,value:1})
+    s.change(Action{op:"navigate",id:2,text:"https://example.com/deep"})
+    s.change(Action{op:"launchPins"})
+    assert s.tabs[0].url=="https://example.com/deep"
+    s.change(Action{op:"flag",text:"resetPinsAtLaunch",value:1})
+    s.change(Action{op:"launchPins"})
+    assert s.tabs[0].url=="https://example.com/home"
+}

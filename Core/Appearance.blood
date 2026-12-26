@@ -1,0 +1,88 @@
+namespace barc
+
+// RGB values remain independent for the system's light and dark appearances.
+@derive(std.Json)
+struct Paint {
+    colors: Vec<u64> = []
+    intensity: u64 = 55
+    noise: u64 = 10
+    vibrant: bool = false
+    angle: u64 = 125
+    solid: bool = false
+}
+@derive(std.Json)
+struct Palette {
+    mode: str = "auto"
+    light: Paint = Paint{}
+    dark: Paint = Paint{}
+}
+fn Paint.valid(p: Paint) -> bool {
+    if p.colors.len() > 3 || p.noise>100 || p.intensity>100 || p.angle>360 {return false}
+    for c in p.colors { if c>16777215 {return false} }
+    true
+}
+fn Palette.valid(p: Palette) -> bool {
+    (p.mode=="light" || p.mode=="dark" || p.mode=="auto") &&
+    p.light.valid() && p.dark.valid()
+}
+fn State.look(mut s:State, a:Action, i:u64) {
+    match a.op {
+        "palette" => {
+            let p=std.json.decode<Palette>(a.text) ?? return
+            if p.valid() {s.spaces[i].palette=move p}
+        }
+        "theme" => {s.spaces[i].theme=a.value%8;s.spaces[i].palette=Palette{}}
+        "spaceIcon" => if a.text.len()<=128 { s.spaces[i].icon=a.text.clone() }
+        "spaceBefore" => {
+            if a.id==a.value || s.index(a.id)>=s.spaces.len() {return}
+            let v=s.spaces[s.index(a.id)].clone()
+            let list:Vec<Space>=[]
+            for item in s.spaces {
+                if item.id==a.value {list.push(v.clone())}
+                if item.id!=a.id {list.push(item.clone())}
+            }
+            if list.len()<s.spaces.len() {list.push(move v)}
+            s.spaces=move list
+        }
+        "spaceProfile" => if a.value!=0 && s.spaces.any({ x=>x.profile==a.value }) {
+            let old=s.spaces[i].profile
+            if a.value==old {return}
+            let exists=s.spaces.any({x=>x.id!=s.current && x.profile==old})
+            if exists {
+                let other=s.spaces.find({x=>x.id!=s.current && x.profile==old}) ?? return
+                let origin=other.id
+                for t in mut s.tabs {
+                    if t.rank==2 && t.space==s.current {t.space=origin}
+                }
+            }
+            s.spaces[i].profile=a.value
+            s.spaces[i].active=0
+            s.spaces[i].other=0
+        }
+        "tabSize" => {
+            if a.text=="favorites" {s.settings.favoritesPerRow=std.num.clamp(a.value,4,8);return}
+            if a.value>=28 && a.value<=44 {s.settings.rowHeight=a.value}
+            if a.peer>=11 && a.peer<=16 {s.settings.textSize=a.peer}
+        }
+        _=>{}
+    }
+}
+
+test "theme changes validate both halves and preserve the active Space" {
+    let s=State{}
+    let p=Palette{light:Paint{colors:[0xaffecc,0x511111]},dark:Paint{colors:[0x131313]}}
+    s.change(Action{op:"palette",text:std.json.encode(p)})
+    s.change(Action{op:"palette",text:r#"{"light":{"colors":[19000000]}}"#})
+    assert s.spaces[0].palette.light.colors[0]==0xaffecc
+    s.change(Action{op:"spaceIcon",text:"🐚"})
+    s.change(Action{op:"newSpace",text:"Two"})
+    let current=s.current
+    s.change(Action{op:"spaceBefore",id:current,value:1})
+    assert s.spaces[1].icon=="🐚" && s.spaces[1].palette.dark.colors[0]==0x131313
+    assert s.current==current
+    s.change(Action{op:"tabSize",value:44,peer:16})
+    s.change(Action{op:"tabSize",value:90,peer:5})
+    assert s.settings.rowHeight==44 && s.settings.textSize==16
+    s.change(Action{op:"width",value:164})
+    assert s.settings.width==164
+}

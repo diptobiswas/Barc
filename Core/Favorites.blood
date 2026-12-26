@@ -1,0 +1,82 @@
+namespace barc
+
+// A normal last row keeps its gaps and leading edge. Balance rows by count
+// unless density was explicitly requested. The Mac snaps origins to 1/2 pt.
+@export("barc_favorite_columns")
+pub fn favorite_columns(width:u32,count:u32,limit:u32,narrow:bool)->u32 {
+    let per_row=std.num.clamp(limit,4,8)
+    let dense=narrow || per_row>4
+    let gap=if dense {6u32} else {8u32}
+    let least=if dense {32u32} else {47u32}
+    let columns=per_row
+    while columns>1 && columns*least+(columns-1)*gap>width {columns-=1}
+    if count==0 || dense {return columns}
+    let rows=1+(count-1)/columns
+    1+(count-1)/rows
+}
+
+@export("barc_favorite_action")
+pub fn favorite_action(clicks:u32,keys:u32,away:bool)->u32 {
+    if keys==4 {return 2}
+    if clicks==2 && away {return 1}
+    0
+}
+
+// A close button always unloads. Command-W only keeps a silent Favorite,
+// resetting one that's away to its saved URL before the user comes back.
+@export("barc_keep_favorite")
+pub fn keep_favorite(rank:u32,from_menu:bool,audible:bool)->bool {
+    rank==2 && !from_menu && !audible
+}
+
+fn State.separate_pin(mut s:State,a:Action,i:u64) {
+    if !s.has(i,a.id) {return}
+    for k in 0..s.tabs.len() {
+        if s.tabs[k].id!=a.id {continue}
+        if s.tabs[k].rank==0 || s.tabs[k].kind!="page" {return}
+        let id=s.next()
+        let url=s.tabs[k].url.clone()
+        let tab=Tab{id,space:s.current,title:s.tabs[k].title.clone(),url:url.clone(),home:url
+            zoom:s.tabs[k].zoom,muted:s.tabs[k].muted,favicon:s.tabs[k].favicon.clone(),touched:a.now}
+        let home=s.tabs[k].home.clone()
+        s.tabs[k].url=move home
+        let pool:Vec<Tab>=[]
+        pool.push(move tab)
+        for t in move std.mem.take(mut s.tabs) {pool.push(move t)}
+        s.tabs=move pool
+        s.select(a.id,a.now)
+        return
+    }
+}
+
+test "favorite grid balances fractional rows and dense layouts" {
+    assert favorite_columns(305,5,4,false)==3
+    assert favorite_columns(305,6,4,false)==3
+    assert favorite_columns(305,2,4,false)==2
+    assert favorite_columns(146,4,4,false)==2
+    assert favorite_columns(146,2,4,true)==4
+    assert favorite_columns(298,8,8,false)==8
+    assert favorite_columns(297,8,8,false)==7
+    assert favorite_columns(0,0,1,false)==1
+}
+
+test "favorite release command takes precedence and only a double-click resets" {
+    assert favorite_action(2,4,true)==2 && favorite_action(1,4,false)==2
+    assert favorite_action(1,12,true)==0 && favorite_action(2,0,true)==1
+    assert favorite_action(2,0,false)==0 && favorite_action(3,0,true)==0
+    assert keep_favorite(2,false,false) && !keep_favorite(2,true,false)
+    assert !keep_favorite(1,false,false) && !keep_favorite(2,false,true)
+}
+
+test "favorite handoff returns to pin and places the live address first" {
+    let s=apply(Action{op:"open",text:"first.test"})
+    s.change(Action{op:"rank",id:2,value:2})
+    s.change(Action{op:"navigate",id:2,text:"second.test"})
+    s.change(Action{op:"open",text:"third.test"})
+    s.change(Action{op:"separatePin",id:2})
+    assert s.spaces[0].active==2 && s.tabs[0].id==4 && s.tabs[0].rank==0
+    assert s.tabs[0].url=="https://second.test" && s.tabs[0].home==s.tabs[0].url
+    assert s.tabs.any({t=>t.id==2 && t.rank==2 && t.url=="https://first.test"})
+    s.change(Action{op:"separatePin",id:4})
+    assert s.serial==4
+}

@@ -1,0 +1,216 @@
+namespace barc
+
+// Destinations are resolved from imported Space keys to local ids once.
+// Zero means the Space in use. Link order is significant.
+@derive(std.Json)
+struct Route {
+    pattern:str=""
+    style:str="contains"
+    little:bool=false
+    space:u64=0
+    key:str=""
+}
+@derive(std.Json)
+struct Preference { name:str, value:bool }
+@derive(std.Json)
+struct ProfileName { id:u64=0, key:str="", name:str }
+@derive(std.Json)
+struct SiteChoice { host:str, key:str="", profile:u64=0 }
+@derive(std.Json)
+struct Pick {
+    query:str
+    url:str
+    title:str
+    tab:bool=false
+    at:u64=0
+    key:str=""
+    profile:u64=0
+}
+@derive(std.Json)
+struct Catalog {
+    profile:u64=0
+    key:str=""
+    name:str=""
+    count:u64=0
+}
+@derive(std.Json)
+struct Settings {
+    width:u64=328
+    favoritesPerRow:u64=4
+    rowHeight:u64=40
+    textSize:u64=14
+    sleepMinutes:u64=240
+    recents:u64=5
+    suggestions:u64=15
+    portraitPosition:u64=5000
+    portraitBackground:str="website"
+    portraitWatermark:bool=true
+    readerFont:str="serif"
+    readerSize:u64=19
+    readerWidth:str="medium"
+    readerTheme:str="automatic"
+    keepSites:Vec<str>=[]
+    lifetimes:Vec<Lifetime>=[]
+    bindings:Vec<KeyChoice>=[]
+    keyUndo:str=""
+    windowOrder:str="1234"
+    memberName:str=""
+    memberSince:u64=0
+    memberTint:u64=0
+    dockIcon:str="Original"
+    routes:Vec<Route>=[]
+    fallback:Route=Route{}
+    flags:Vec<Preference>=[]
+    labels:Vec<ProfileName>=[]
+    sites:Vec<SiteChoice>=[]
+    picks:Vec<Pick>=[]
+    catalogs:Vec<Catalog>=[]
+}
+@derive(std.Json)
+struct Migration {
+    width:u64=0
+    routing:bool=false
+    routes:Vec<Route>=[]
+    fallback:Route=Route{}
+    flags:Vec<Preference>=[]
+    labels:Vec<ProfileName>=[]
+    sites:Vec<SiteChoice>=[]
+    picks:Vec<Pick>=[]
+    catalogs:Vec<Catalog>=[]
+}
+fn Settings.enabled(p:Settings,name:str,initial:bool) -> bool {
+    for f in p.flags {if f.name==name {return f.value}}
+    initial
+}
+fn Settings.set_flag(mut p:Settings,name:str,value:bool) {
+    for f in mut p.flags {if f.name==name { f.value=value;return }}
+    if name!="" {p.flags.push(Preference{name:name.clone(),value})}
+}
+fn Settings.label(mut p:Settings,id:u64,name:str) {
+    let title=name.trim()
+    if id==0 || title=="" {return}
+    for entry in mut p.labels {if entry.id==id {entry.name=title;return}}
+    p.labels.push(ProfileName{id,name:title})
+}
+fn Settings.site(mut p:Settings,host:str,profile:u64) {
+    if host=="" {return}
+    p.sites.retain {a=>a.host!=host}
+    if profile!=0 {p.sites.push(SiteChoice{host:host.clone(),profile})}
+}
+fn Settings.pick(mut p:Settings,profile:u64,selection:Pick) {
+    let query=selection.query.trim().ascii_lower_str()
+    if query=="" || !is_url(selection.url) {return}
+    p.picks.retain {a=>a.profile!=profile || a.query!=query || a.tab!=selection.tab}
+    if p.picks.len()>=2000 {p.picks=p.picks.slice(1,p.picks.len())}
+    p.picks.push(Pick{profile,query,url:selection.url.clone(),title:selection.title.clone(),
+        tab:selection.tab,at:selection.at})
+}
+fn State.migrate_settings(mut s:State,m:Migration,spaces:Map<str,u64>,profiles:Map<str,u64>,original:u64) {
+    if m.width>0 {s.settings.width=std.num.min(500,std.num.max(m.width,164))}
+    if m.routing {
+        for r in m.routes {
+            if r.pattern.trim()=="" {continue}
+            let dest=if r.key=="" {0} else {s.spaces[spaces.get(r.key) ?? continue].id}
+            let rule=Route{style:r.style.clone(),pattern:r.pattern.clone(),little:r.little,space:dest}
+            s.settings.routes.push(rule)
+        }
+        let target=if m.fallback.key=="" {0} else if (try spaces.get(m.fallback.key)).ok() is .Some(i) {s.spaces[i].id} else {0}
+        s.settings.fallback=Route{little:m.fallback.little,space:target}
+    }
+    for flag in m.flags {s.settings.set_flag(flag.name.clone(),flag.value)}
+    for entry in m.labels {
+        let id=if entry.key=="" {original} else {profiles.get(entry.key) ?? continue}
+        s.settings.label(id,entry.name.clone())
+    }
+    for site in m.sites {
+        let profile=if site.key=="" {original} else {profiles.get(site.key) ?? continue}
+        s.settings.site(site.host.clone(),profile)
+    }
+    for source in m.catalogs {
+        let profile=if source.key=="" {original} else {profiles.get(source.key) ?? continue}
+        if source.name!="" && source.count>0 {
+            s.settings.catalogs.push(Catalog{profile,name:source.name.clone(),count:source.count})
+        }
+    }
+    for pick in m.picks {
+        let profile=if pick.key=="" {original} else {profiles.get(pick.key) ?? continue}
+        s.settings.pick(profile,pick)
+    }
+}
+fn State.configure(mut s:State,a:Action) {
+    let profile=s.spaces[s.index(s.current)].profile
+    match a.op {
+        "width" => if a.value>=164 && a.value<=500 {s.settings.width=a.value}
+        "lifetime" => {
+            s.settings.lifetimes.retain { x => x.profile!=profile }
+            if a.arg!="reset" && a.value is 0|12|24|168|720|2160|4320 {
+                s.settings.lifetimes.push(Lifetime{profile,hours:a.value})
+            }
+        }
+        "recents"=>if a.value is 0|5|10|15|20 {s.settings.recents=a.value}
+        "suggestions"=>if a.value is 15|20|30 {s.settings.suggestions=a.value}
+        "keepSite" => {
+            s.settings.keepSites.retain { x => x!=a.text }
+            if a.value>0 && a.text!="" && a.text.len()<=256 {s.settings.keepSites.push(a.text.clone())}
+        }
+        "sleepMinutes" => if a.value is 0 | 15 | 30 | 60 | 120 | 240 | 480 {s.settings.sleepMinutes=a.value}
+        "flag" => s.settings.set_flag(a.text.clone(),a.value!=0)
+        "profileName" => s.settings.label(if a.id==0 {profile} else {a.id},a.text.clone())
+        "siteProfile" => s.settings.site(a.text.clone(),a.value)
+        "remember" => s.settings.pick(profile,Pick{query:a.text.clone(),url:a.arg.clone(),title:"",at:a.now,tab:a.id!=0})
+        "forget" => s.settings.picks.retain {p=>p.profile!=profile || p.query!=a.text}
+        "deleteRoute" => {
+            let list:Vec<Route>=[]
+            for i in 0..s.settings.routes.len() {
+                if i!=a.id {list.push(s.settings.routes[i].clone())}
+            }
+            s.settings.routes=move list
+        }
+        "swapRoutes" => {
+            if a.id>=s.settings.routes.len() || a.value>=s.settings.routes.len() {return}
+            let old=s.settings.routes[a.id].clone()
+            s.settings.routes[a.id]=s.settings.routes[a.value].clone()
+            s.settings.routes[a.value]=move old
+        }
+        "route"|"defaultRoute" => {
+            if a.value>0 && s.index(a.value)>=s.spaces.len() {return}
+            let r=Route{pattern:a.text.trim(),style:a.arg.clone(),little:a.peer>0,space:a.value}
+            if a.op=="defaultRoute" {s.settings.fallback=move r;return}
+            if r.pattern=="" || !(r.style=="contains" || r.style=="equals" || r.style=="host") {return}
+            if a.id>0 && a.id<=s.settings.routes.len() {s.settings.routes[a.id-1]=move r}
+            else {s.settings.routes.push(move r)}
+        }
+        _ => {}
+    }
+}
+
+test "import resolves named routing targets and skips missing destinations" {
+    let home=Imported{space:"Home",spaceKey:"a",folder:"",rank:0,title:"Home",url:"https://one.test"}
+    let work=Imported{space:"Work",profile:"Client",spaceKey:"b",folder:"",rank:0,title:"Tasks",url:"https://two.test"}
+    let m=Migration{width:280,routing:true,fallback:Route{little:true},routes:[
+        Route{pattern:"a",key:"b",little:true},Route{pattern:"b",key:"not here"},Route{pattern:"c"}],
+        labels:[ProfileName{key:"Client",name:"Studio"}],sites:[SiteChoice{host:"two.test",key:"Client"}],
+        flags:[Preference{name:"peek",value:false}]}
+    let s=apply(Action{op:"importSelection",rows:[home,work],migration:m})
+    assert s.settings.width==280 && s.settings.routes.len()==2
+    assert s.settings.fallback.little && s.settings.routes[0].space==4 && s.settings.sites[0].profile==4
+    assert s.settings.labels[0].id==4 && s.settings.labels[0].name=="Studio"
+    s.change(Action{op:"swapRoutes",id:1,value:0})
+    assert s.settings.routes[0].pattern=="c"
+    s.change(Action{op:"deleteRoute",id:0})
+    assert s.settings.routes.len()==1 && s.settings.routes[0].pattern=="a"
+    s.change(Action{op:"flag",text:"peek",value:1})
+    assert s.settings.flags.len()==1 && s.settings.flags[0].value
+}
+
+test "command picks resolve live tabs in the same profile and never leak across profiles" {
+    let s=apply(Action{op:"open",text:"https://example.com/books"})
+    s.change(Action{op:"remember",id:2,text:"sketch",arg:"https://example.com/books"})
+    let result=s.suggestions("SKETCH",false)
+    assert result.len()==1 && result[0].id==2 && result[0].score==88
+    s.change(Action{op:"newSpace"})
+    assert s.suggestions("sketch",false).is_empty()
+    s.change(Action{op:"space",id:1})
+    s.change(Action{op:"close",id:2})
+    assert s.suggestions("sketch",false).is_empty()
+}

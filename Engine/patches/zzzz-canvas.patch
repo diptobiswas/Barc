@@ -1,0 +1,19 @@
+--- a/pkg/app/cdp_screencast.blood
++++ b/pkg/app/cdp_screencast.blood
+@@ -66,6 +66,7 @@
+         if !p.host.cssom.anims.is_empty() { h.push_u64_le(std.perf.now_ns()) }
+     }
+     p.host.enter(back)
++    p.barc_canvas_marks(mut h)
+     std.bytes.load_u64_le(std.hash.blake3(h), 0)
+ }
+ 
+@@ -79,7 +80,7 @@
+     for i in 0..c.casts.len() {
+         let x: view Cast = c.casts[i]
+         let gap = if x.barc { 16_000_000u64 } else { CAST_GAP }
+-        let look = if !x.barc { CAST_LOOK } else if p.host.barc_has_canvas() { 50_000_000u64 } else { 1_000_000_000u64 }
++        let look = if !x.barc { CAST_LOOK } else { 1_000_000_000u64 }
+         if x.waiting >= x.most { due = std.num.min(due,now + CAST_GAP); continue }
+         let next = if x.sent > 0 && !x.dirty && x.marks == marks { x.at + look } else { x.at + gap }
+         if now < next { due = std.num.min(due,next); continue }

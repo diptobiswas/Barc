@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Barc">
+  <suite name="Browser" code="core" description="Control Barc windows and their contents.">
+    <command name="make" code="corecrel">
+      <cocoa class="NSCreateCommand"/>
+      <parameter name="new" code="kocl" type="type"><cocoa key="ObjectClass"/></parameter>
+      <parameter name="at" code="insh" type="location specifier" optional="yes"><cocoa key="Location"/></parameter>
+      <parameter name="with properties" code="prdt" type="record" optional="yes"><cocoa key="KeyDictionary"/></parameter>
+      <result type="specifier"/>
+    </command>
+    <command name="count" code="corecnte">
+      <cocoa class="NSCountCommand"/>
+      <direct-parameter type="specifier"/>
+      <parameter name="each" code="kocl" type="type" optional="yes"><cocoa key="ObjectClass"/></parameter>
+      <result type="integer"/>
+    </command>
+    <command name="close" code="coreclos"><direct-parameter type="specifier"/></command>
+    <command name="quit" code="aevtquit"/>
+    <class name="application" code="capp">
+      <cocoa class="NSApplication"/>
+      <element type="window" access="rw"><cocoa key="scriptWindows"/></element>
+      <element type="tab" access="w" description="Make a tab here to open a Little Window."><cocoa key="scriptTabs"/></element>
+      <property name="name" code="pnam" type="text" access="r"/>
+      <property name="version" code="vers" type="text" access="r"/>
+      <property name="frontmost" code="pisf" type="boolean" access="r"><cocoa key="isActive"/></property>
+      <responds-to command="quit"><cocoa method="handleQuitScriptCommand:"/></responds-to>
+    </class>
+    <class name="window" code="WiND" plural="windows">
+      <cocoa class="BarcScriptWindow"/>
+      <element type="tab" access="rw"><cocoa key="scriptTabs"/></element>
+      <element type="space" access="r"><cocoa key="scriptSpaces"/></element>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="id"/></property>
+      <property name="name" code="pnam" type="text" access="r"><cocoa key="title"/></property>
+      <property name="index" code="pidx" type="integer" access="r"><cocoa key="position"/></property>
+      <property name="closeable" code="hclb" type="boolean" access="r"><cocoa key="closeable"/></property>
+      <property name="minimizable" code="ismn" type="boolean" access="r"><cocoa key="minimizable"/></property>
+      <property name="minimized" code="pmnd" type="boolean" access="rw"><cocoa key="minimized"/></property>
+      <property name="resizable" code="prsz" type="boolean" access="r"><cocoa key="resizable"/></property>
+      <property name="visible" code="pvis" type="boolean" access="rw"><cocoa key="visible"/></property>
+      <property name="zoomable" code="iszm" type="boolean" access="r"><cocoa key="zoomable"/></property>
+      <property name="zoomed" code="pzum" type="boolean" access="rw"><cocoa key="zoomed"/></property>
+      <property name="active tab" code="acTa" type="tab" access="r"><cocoa key="selectedTab"/></property>
+      <property name="active space" code="acSp" type="space" access="r"><cocoa key="selectedSpace"/></property>
+      <property name="incognito" code="inco" type="boolean" access="rw"><cocoa key="privateMode"/></property>
+      <property name="mode" code="mode" type="text" access="rw"><cocoa key="mode"/></property>
+      <responds-to command="close"><cocoa method="closeWindow:"/></responds-to>
+    </class>
+    <command name="focus" code="SpaFocus"><direct-parameter type="specifier"/></command>
+    <class name="space" code="sPaC" plural="spaces">
+      <cocoa class="BarcScriptSpace"/>
+      <element type="tab" access="r"><cocoa key="scriptTabs"/></element>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="id"/></property>
+      <property name="title" code="pnam" type="text" access="r"><cocoa key="title"/></property>
+      <property name="profile" code="prFl" type="text" access="r"><cocoa key="profile"/></property>
+      <responds-to command="focus"><cocoa method="focus:"/></responds-to>
+    </class>
+    <command name="select" code="CrSelect"><direct-parameter type="specifier"/></command>
+    <command name="go back" code="CrSuBack"><direct-parameter type="specifier"/></command>
+    <command name="go forward" code="CrSuFwd "><direct-parameter type="specifier"/></command>
+    <command name="reload" code="CrSuRlod"><direct-parameter type="specifier"/></command>
+    <command name="stop" code="CrSustop"><direct-parameter type="specifier"/></command>
+    <command name="execute" code="CrSuExJa" description="Run page JavaScript when permitted in the View menu.">
+      <direct-parameter type="specifier"/>
+      <parameter name="javascript" code="JvSc" type="text"><cocoa key="scriptText"/></parameter>
+      <result type="text"/>
+    </command>
+    <class name="tab" code="tAbB" plural="tabs">
+      <cocoa class="BarcScriptTab"/>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="id"/></property>
+      <property name="title" code="pnam" type="text" access="r"><cocoa key="title"/></property>
+      <property name="URL" code="URL " type="text" access="rw"><cocoa key="address"/></property>
+      <property name="loading" code="ldng" type="boolean" access="r"><cocoa key="loading"/></property>
+      <property name="location" code="loca" type="text" access="r"><cocoa key="location"/></property>
+      <responds-to command="select"><cocoa method="activateTab:"/></responds-to>
+      <responds-to command="go back"><cocoa method="back:"/></responds-to>
+      <responds-to command="go forward"><cocoa method="forward:"/></responds-to>
+      <responds-to command="reload"><cocoa method="reload:"/></responds-to>
+      <responds-to command="stop"><cocoa method="cancelLoad:"/></responds-to>
+      <responds-to command="execute"><cocoa method="execute:"/></responds-to>
+      <responds-to command="close"><cocoa method="closeTab:"/></responds-to>
+    </class>
+    <command name="pause media" code="CrSuPaMe" description="Pause playback across windows, Spaces and tabs.">
+      <cocoa class="BarcPauseMediaCommand"/>
+      <parameter name="only" code="PaOn" optional="yes">
+        <cocoa key="scope"/>
+        <type type="specifier"/><type type="specifier" list="yes"/>
+      </parameter>
+      <parameter name="except" code="PaEx" optional="yes">
+        <cocoa key="excluded"/>
+        <type type="specifier"/><type type="specifier" list="yes"/>
+      </parameter>
+      <parameter name="profile" code="prFl" type="text" optional="yes"><cocoa key="profile"/></parameter>
+      <parameter name="closing picture in picture" code="PaPi" type="boolean" optional="yes"><cocoa key="closePlayer"/></parameter>
+      <result type="pause result"/>
+    </command>
+    <record-type name="pause result" code="PaRs">
+      <property name="paused" code="PaPd" type="integer"><cocoa key="paused"/></property>
+      <property name="kept playing" code="PaKp"><cocoa key="keptPlaying"/><type type="text" list="yes"/></property>
+    </record-type>
+  </suite>
+</dictionary>

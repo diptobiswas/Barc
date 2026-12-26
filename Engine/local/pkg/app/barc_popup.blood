@@ -1,0 +1,22 @@
+namespace app
+
+priv fn barc_popup_hosts(mut p:web.Page,v:std.json.Value) fails {CdpError} {
+    let values=j_at(v,"hosts")
+    if !values.is_array() || values.len()>4096 {fail cdp_params("Invalid popup settings")}
+    let hosts:Vec<str>=[]
+    for i in 0..values.len() {
+        let host=(values.at_view(i) ?? fail cdp_params("Missing site")).as_str() ?? ""
+        if host.is_empty() || host.len()>512 {fail cdp_params("Invalid popup site")}
+        hosts.push(host.clone())
+    }
+    p.host.tools.barc_window_hosts=move hosts
+}
+
+priv fn barc_openings(mut c:Cdp,mut p:web.Page) {
+    let i=0u64
+    while i<p.host.tools.barc_openings.len() {
+        if p.host.tools.barc_openings[i].window!=c.window {i+=1;continue}
+        let item=p.host.tools.barc_openings.remove(i) catch {NotFound{}=>break}
+        c.emit(.Page,"Page.barcPopup","{\"url\":${q(item.url)},\"blocked\":${item.denied}}")
+    }
+}

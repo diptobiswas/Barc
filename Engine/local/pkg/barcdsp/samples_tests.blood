@@ -1,0 +1,52 @@
+namespace barcdsp
+
+priv fn samples(values:[f64])->Vec<u8> {
+    let out:Vec<u8>=Vec.filled(values.len()*4,0)
+    for i in 0..values.len() {write(mut out,i,values[i])}
+    move out
+}
+
+test "a quarter-rate sine and its terminal phase are continuous" {
+    let hz=samples([2000.0])
+    let y=render(1,[6.0,0.0,8000.0,0.0,0.0,0.0,0.0,0.0,0.0],hz,[],[])
+    assert y.len()==28 && read(y,0)==0.0 && read(y,1)==1.0 && read(y,3)== -1.0
+    assert read(y,6)==0.5
+}
+
+test "gain with one parameter per sample and a non-zero view offset" {
+    let source=samples([7.0,1.0,-0.5,2.0])
+    let gain=samples([0.5,0.25,-1.0])
+    let y=render(2,[3.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],source.view_of()[4..],gain,[])
+    assert read(y,0)==0.5 && read(y,1)== -0.125 && read(y,2)== -2.0
+}
+
+test "a cyclic source interpolates and wraps only in its selected interval" {
+    let y=render(3,[8.0,0.0,0.5,1.0,3.0,1.0,0.0,0.0,0.0],samples([0.0,0.5,1.0]),samples([1.0]),[])
+    assert read(y,1)==0.25 && read(y,3)==0.75 && read(y,6)==0.5
+}
+
+test "invalid blocks and broken views never read beyond their input" {
+    assert render(1,[],[],[],[]).is_empty()
+    assert render(2,[8193.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[],[],[]).is_empty()
+    assert read([1,2],0)==0.0
+}
+
+test "the channel encoder saturates and the PCM decoder selects the right channel" {
+    let wave=render(7,[2.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],samples([-1.0,2.0]),samples([-0.5,0.5]),[])
+    assert std.bytes.load_u16_le(wave,0)==32768 && std.bytes.load_u16_le(wave,4)==32767
+    let right=render(8,[2.0,2.0,1.0,2.0,0.0,0.0,0.0,0.0,0.0],wave,[],[])
+    assert read(right,0)== -0.5 && read(right,1)>0.49
+    assert render(8,[3.0,2.0,1.0,2.0,0.0,0.0,0.0,0.0,0.0],wave,[],[]).is_empty()
+}
+
+test "FFT peaks at the generated phase increment and carries the magnitude forward" {
+    let tone=render(1,[128.0,0.0,8192.0,0.0,0.0,0.0,0.0,0.0,0.0],samples([512.0]),[],[])
+    let y=spectrum(128,tone,[],0.0)
+    assert read(y,8)>read(y,7) && read(y,8)>read(y,9) && read(y,72)>0.20
+    assert spectrum(37,tone,[],0.0).is_empty()
+}
+
+test "automation starts at the chosen sample within the ramp" {
+    let v=render(10,[4.0,1.0,0.0,8.0,3.0,0.0,0.0,0.0,0.0],[],[],[])
+    assert read(v,0)==0.625 && read(v,3)==0.25
+}

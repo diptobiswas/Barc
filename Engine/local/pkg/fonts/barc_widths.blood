@@ -1,0 +1,16 @@
+namespace fonts
+
+/// Variation deltas depend on the glyph and normalized face axes. Store only
+/// nominal design-unit advances. Positioning, letter spacing, ligatures and
+/// kerning still run on the exact text, script, language and CSS features.
+/// Each face has its own small, bounded table. db_ready invalidates both
+/// this table and the last metrics record whenever new bytes are parsed.
+priv fn barc_units(d:[u8], f:Font, glyph:u32, mut widths:Vec<(u32,f32)>) -> f32 {
+    if !f.varied || glyph>65535 {return units_advance(d,f,glyph)}
+    if widths.is_empty() {widths=Vec.filled(128,(65536u32,0.0f32))}
+    let slot=(glyph & 127).to_u64()
+    if widths[slot].0==glyph {return widths[slot].1}
+    let value=units_advance(d,f,glyph)
+    widths[slot]=(glyph,value)
+    value
+}

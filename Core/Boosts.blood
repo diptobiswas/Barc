@@ -1,0 +1,229 @@
+namespace barc
+
+@derive(std.Json)
+struct Boost {
+    host:str
+    css:str=""
+    profile:u64=1
+    id:str=""
+    name:str="My Boost"
+    enabled:bool=true
+    hue:f64=0.0
+    darkHue:f64=0.125
+    strength:f64=0.0
+    invert:bool=false
+    contrast:f64=50.0
+    brightness:f64=50.0
+    saturation:f64=50.0
+    font:u64=255
+    textScale:f64=1.0
+    textCase:str="none"
+    zapped:Vec<str>=[]
+    js:str=""
+    authorized:bool=false
+}
+
+fn Boost.valid(b:Boost)->bool {
+    if b.host=="" || b.host.len()>512 || b.host.contains("/") || b.host.contains("@")
+        || b.host.contains("*") || b.host.starts_with(".") || b.host.ends_with(".") {return false}
+    if b.id.len()>640 || b.name.len()>512 || b.css.len()>262144 || b.js.len()>262144 {return false}
+    if b.zapped.len()>256 || b.zapped.any({v=>v.len()>1024 || v.contains("{") || v.contains("}")}) {return false}
+    if b.font>32 && b.font!=255 {return false}
+    b.strength>=0.0 && b.strength<=1.0 && b.hue>=0.0 && b.hue<=1.0 && b.darkHue>=0.0 && b.darkHue<=1.0 &&
+        b.contrast>=0.0 && b.contrast<=100.0 && b.brightness>=0.0 && b.brightness<=100.0 &&
+        b.saturation>=0.0 && b.saturation<=100.0 && b.textScale>=0.25 && b.textScale<=5.0 &&
+        (b.textCase is "none"|"upper"|"lower"|"capitalize")
+}
+
+fn State.boost_name(s:State,profile:u64,host:str)->str {
+    let i=1u64
+    let result="My Boost"
+    while s.boosts.any({b=>b.host==host && b.profile==profile && b.name==result}) {
+        i+=1
+        result="My Boost $i"
+    }
+    result
+}
+
+// Only one custom boost for the exact host is active. Other profiles,
+// including an identically named site in a private window, are independent.
+fn State.style(mut s:State,a:Action,profile:u64) {
+    if a.op=="boost" {
+        let host=a.text.ascii_lower_str()
+        let b=Boost{id:"local-$profile-$host",host:host.clone(),css:a.arg.clone(),profile}
+        if !b.valid() {return}
+        s.boosts.retain {item=>item.host!=host || item.profile!=profile}
+        if !a.arg.is_empty() {s.boosts.push(move b)}
+        return
+    }
+    if a.op=="deleteBoost" {
+        let old=s.boosts.find({x=>x.id==a.text && x.profile==profile}) ?? return
+        let name=old.host.clone()
+        let restore=a.arg!="" && !s.boosts.any({b=>b.profile==profile && b.host==name && b.id!=a.text && b.enabled})
+        s.boosts.retain {b=>b.id!=a.text || b.profile!=profile}
+        if restore {
+            for x in mut s.boosts {
+                if x.profile==profile && x.host==name && x.id==a.arg {x.enabled=true}
+            }
+        }
+        return
+    }
+    let b=std.json.decode<Boost>(a.text) ?? return
+    if !b.valid() || b.id=="" || b.profile!=profile {return}
+    let i=s.boosts.len()
+    for k in 0..s.boosts.len() {
+        if s.boosts[k].id!=b.id {continue}
+        if s.boosts[k].profile!=profile || s.boosts[k].host!=b.host {return}
+        i=k
+        break
+    }
+    if a.op=="installBoost" {
+        // Incoming visual links have no script or script grant, including
+        // when replacing a prior Boost. The host must have been confirmed.
+        if !b.js.is_empty() || b.authorized || (i==s.boosts.len() && i>=1024) {return}
+        b.enabled=true
+        s.settings.set_flag("boostsEnabled",true)
+    } else if a.op=="newBoost" {
+        if i!=s.boosts.len() || s.boosts.len()>=1024 {return}
+        s.settings.set_flag("boostsEnabled",true)
+        b.name=s.boost_name(profile,b.host)
+        b.authorized=false
+    } else if i==s.boosts.len() {return}
+    if b.name.trim()=="" {b.name="My Boost"}
+    if b.js.is_empty() {b.authorized=false}
+    if b.enabled {
+        for other in mut s.boosts {
+            if other.host==b.host && other.profile==profile {other.enabled=false}
+        }
+    }
+    if i==s.boosts.len() {s.boosts.push(move b)}
+    else {s.boosts[i]=move b}
+}
+
+@export("barc_boost_zoom")
+pub fn boost_zoom(percent:u32)->u32 {
+    match percent {100=>110,110=>125,125=>150,150=>90,_=>100}
+}
+
+test "two boosts can coexist while only one is live per site" {
+    let s=apply(Action{op:"start"})
+    let name="site.test"
+    let first=Boost{id:"one",host:name.clone(),css:"body{color:blue}"}
+    s.change(Action{op:"newBoost",text:std.json.encode(first)})
+    let second=Boost{id:"two",host:name.clone(),js:"document.title='Synthetic'",authorized:true}
+    s.change(Action{op:"newBoost",text:std.json.encode(second)})
+    assert s.boosts.len()==2 && !s.boosts[0].enabled && s.boosts[1].enabled && !s.boosts[1].authorized
+    assert s.boosts[1].name=="My Boost 2"
+    s.change(Action{op:"saveBoost",text:std.json.encode(first)})
+    assert s.boosts[0].enabled && !s.boosts[1].enabled
+    s.change(Action{op:"deleteBoost",text:"one",arg:"two"})
+    assert s.boosts.len()==1 && s.boosts[0].enabled
+}
+
+test "boost input rejects mismatches and invalid zaps" {
+    let s=apply(Action{op:"start"})
+    let item=Boost{id:"a",host:"example.test",profile:2}
+    s.change(Action{op:"newBoost",text:std.json.encode(item)})
+    assert s.boosts.is_empty()
+    item.profile=1
+    item.zapped.push(".a{color:red}")
+    s.change(Action{op:"newBoost",text:std.json.encode(item)})
+    assert s.boosts.is_empty()
+    item.zapped=[]
+    s.change(Action{op:"newBoost",text:std.json.encode(item)})
+    item.host="other.test"
+    s.change(Action{op:"saveBoost",text:std.json.encode(item)})
+    assert s.boosts[0].host=="example.test"
+    assert boost_zoom(90)==100 && boost_zoom(100)==110 && boost_zoom(150)==90
+}
+
+// Stable ids allow both saved themes and previously imported font choices.
+// The chooser orders a subset for display. The original id stays on disk.
+fn boost_font(index:u64)->str {
+    let families=["-apple-system","ui-rounded","ui-serif","ui-monospace","Helvetica Neue",
+      "Avenir Next","Futura","Gill Sans","Optima","Georgia","Palatino","Baskerville",
+      "Didot","American Typewriter","Menlo","Snell Roundhand","Copperplate","Chalkboard SE",
+      "Rockwell","Marker Felt","Avenir","DIN Alternate","PT Mono","Courier","Times New Roman",
+      "Charter","Hoefler Text","Chalkboard","SignPainter","Papyrus","Apple Chancery","Luminari","Wingdings"]
+    if index<families.len() {families[index].clone()} else {""}
+}
+
+fn Boost.tint(b:Boost)->Vec<f64> {
+    if b.strength<=0.0 {return []}
+    let power=std.f64.pow(b.strength,1.2)
+    let d=power*(1.0-b.contrast/100.0)
+    let sat=b.saturation/100.0
+    let bias=(b.brightness-50.0)*(if b.invert {-0.004} else {0.004})
+    [b.hue,b.darkHue,power*(1.0-sat),sat,0.4*d+bias,1.0-0.6*d]
+}
+
+fn Boost.sheet(b:Boost)->str {
+    let fx=if b.invert {"invert(1) hue-rotate(180deg) "} else {""}
+    if b.strength<=0.0 {
+        if b.contrast!=50.0 {fx.push("contrast(${1.0+(b.contrast-50.0)*0.0054}) ")}
+        if b.brightness!=50.0 {fx.push("brightness(${1.0+(b.brightness-50.0)*0.004}) ")}
+        if b.saturation!=50.0 {fx.push("saturate(${b.saturation/50.0}) ")}
+    }
+    let result=""
+    if !fx.is_empty() {
+        // In the presence of media apply the filter once at the highest
+        // media-free element. Dynamic content gets the same cascade.
+        let safe="img,video,picture,canvas,iframe,svg image"
+        let prop="filter:$fx!important"
+        result.push("html{$prop}html:has($safe){filter:none!important}")
+        result.push(":where(body,body *):has($safe)>:not(:is($safe)):not(:has($safe)){$prop}")
+    }
+    if b.font!=255 {
+        let font=boost_font(b.font)
+        result.push("body,body *{font-family:\"$font\",sans-serif!important}")
+    }
+    if b.textCase!="none" {
+        let value=match b.textCase {"upper"=>"uppercase","lower"=>"lowercase",_=>"capitalize"}
+        result.push("body,body *{text-transform:$value!important}")
+    }
+    for selector in b.zapped {result.push("$selector{display:none!important}")}
+    if !b.css.is_empty() {result.push("\n${b.css}")}
+    if result=="" && b.strength>0.0 {result="/* tint */"}
+    result
+}
+
+// Emit only site names, CSS and paint coefficients. The command cannot
+// authorize, transport or run a script.
+fn boost_packet(entries:Vec<str>)->str {
+    let rules:Vec<str>=[]
+    let tints:Vec<Vec<f64>>=[]
+    for entry in entries {
+        let b=std.json.decode<Boost>(entry) ?? continue
+        if !b.valid() {continue}
+        let sheet=b.sheet()
+        if sheet.is_empty() {continue}
+        rules.push(b.host.clone())
+        rules.push(move sheet)
+        tints.push(b.tint())
+    }
+    "{\"styles\":${std.json.encode(rules)},\"tints\":${std.json.encode(tints)}}"
+}
+
+test "visual packet composes effects and strips executable source" {
+    let b=Boost{host:"site.test",font:22,textCase:"lower",zapped:["#archive"],js:"dangerous",invert:true,brightness:75.0}
+    let message=boost_packet([std.json.encode(b)])
+    assert !message.contains("dangerous") && message.contains("PT Mono")
+    assert message.contains("text-transform:lowercase") && message.contains("#archive{display:none")
+    assert message.contains("invert(1)") && message.contains("brightness(1.1")
+    b.strength=1.0
+    assert b.tint().len()==6 && b.tint()[2]==0.5 && !b.sheet().contains("brightness")
+    assert boost_packet([])=="{\"styles\":[],\"tints\":[]}"
+}
+
+test "install replaces an approved look in place and rejects code" {
+    let s=apply(Action{op:"start"})
+    let draft=Boost{id:"one",name:"Gallery",host:"site.test",css:"h2{color:black}"}
+    s.change(Action{op:"installBoost",text:std.json.encode(draft)})
+    assert s.boosts.len()==1 && s.boosts[0].name=="Gallery"
+    draft.css="h2{color:gray}"
+    s.change(Action{op:"installBoost",text:std.json.encode(draft)})
+    assert s.boosts.len()==1 && s.boosts[0].css==draft.css
+    draft.js="window.x=1"
+    s.change(Action{op:"installBoost",text:std.json.encode(draft)})
+    assert s.boosts.len()==1 && s.boosts[0].js==""
+}

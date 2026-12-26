@@ -1,0 +1,206 @@
+namespace barc
+
+@derive(std.Json)
+struct Imported { space: str, folder: str, rank: u64, title: str, url: str,
+    favicon:str="", folders:Vec<str> = [], weight:u64=1000, icon:str="", itemID:str="", archived:u64=0,
+    spaceKey:str = "", profile:str = "", group:str = "", vertical:bool = false, focus:bool = false,
+    emptySpace:bool=false, palette:Option<Palette> = .None
+}
+
+fn member(v:std.json.Value,k:str) -> std.json.Value {
+    if v.get_view(k) is .Some(it) { it.to_owned() } else { .Null }
+}
+fn field(v:std.json.Value,k:str) -> str {
+    if v.get_view(k) is .Some(it) { it.as_str() ?? "" } else { "" }
+}
+fn elem(v:std.json.Value,i:u64) -> std.json.Value {
+    if v.at_view(i) is .Some(it) { it.to_owned() } else { .Null }
+}
+fn collect_arc(c:std.json.Value, mut rows:Vec<Imported>) {
+    let spaces = member(c,"spaces")
+    let items = member(c,"items")
+    let owners = Map<str,str>.new()
+    let ranks = Map<str,u64>.new()
+    let parents = Map<str,str>.new()
+    let labels = Map<str,str>.new()
+    let first = "Imported"
+    let keys = Map<str,str>.new()
+    let profiles = Map<str,str>.new()
+    let groups = Map<str,str>.new()
+    let weights=Map<str,u64>.new()
+    let icons=Map<str,str>.new()
+    let vertical = Set<str>.new()
+    let firstKey = ""
+    for i in 0..spaces.len() {
+        let v = elem(spaces,i)
+        let title = field(v,"title")
+        if title == "" { continue }
+        let ref = field(v,"id")
+        let icon=member(member(v,"customInfo"),"iconType")
+        let emoji=field(icon,"emoji_v2")
+        let scalar=if icon.get_view("emoji") is .Some(x) {x.as_f64() ?? 0.0} else {0.0}
+        if emoji=="" && scalar>=32.0 && scalar<=1114111.0 && (scalar<55296.0 || scalar>57343.0) {
+            emoji.push_scalar(scalar.to_u32())
+        }
+        if emoji!="" {icons.insert(ref.clone(),emoji)} else {
+            let name=field(icon,"icon")
+            if name!="" {icons.insert(ref.clone(),name)}
+        }
+        let profile = field(member(member(member(v,"profile"),"custom"),"_0"),"directoryBasename")
+        profiles.insert(ref.clone(),profile)
+        if firstKey == "" { first = title.clone(); firstKey = ref.clone() }
+        let bins = member(v,"containerIDs")
+        for j in 0..bins.len() {
+            let key = elem(bins,j).as_str() ?? ""
+            if (key == "pinned" || key == "unpinned") && j+1 < bins.len() {
+                let bin = elem(bins,j+1).as_str() ?? ""
+                keys.insert(bin.clone(),ref.clone())
+                owners.insert(bin.clone(),title.clone())
+                ranks.insert(bin,if key == "pinned" { 1 } else { 0 })
+            }
+        }
+    }
+    for i in 0..items.len() {
+        let v = elem(items,i)
+        let id = field(v,"id")
+        if id == "" { continue }
+        let data = member(v,"data")
+        parents.insert(id.clone(),field(v,"parentID"))
+        let split = member(data,"splitView")
+        if split.is_object() {
+            groups.insert(id.clone(),field(split,"focusItemID"))
+            let factors=member(split,"itemWidthFactors")
+            for j in 0..factors.len() {
+                if j%2!=0 || j+1>=factors.len() {continue}
+                let item=elem(factors,j).as_str() ?? continue
+                let n=elem(factors,j+1).as_f64() ?? continue
+                if n>=0.0 && n<=1.0 {weights.insert(item,(n*10000.0+0.5).to_u64())}
+            }
+            if field(split,"layoutOrientation") == "vertical" { let _=vertical.insert(id.clone()) }
+        }
+        if member(data,"list").is_object() { labels.insert(id.clone(),field(v,"title")) }
+        if member(member(member(data,"itemContainer"),"containerType"),"topApps").is_object() {
+            keys.insert(id.clone(),firstKey.clone())
+            owners.insert(id.clone(),first.clone())
+            ranks.insert(id,2)
+        }
+    }
+    for i in 0..items.len() {
+        let v = elem(items,i)
+        let tab = member(member(v,"data"),"tab")
+        let url = field(tab,"savedURL")
+        if !is_url(url) { continue }
+        let title = field(v,"title")
+        if title == "" { title = field(tab,"savedTitle") }
+        let parent = field(v,"parentID")
+        let group = if groups.contains(parent) {parent.clone()} else {""}
+        let focus = group!="" && (groups.get(group) ?? "") == field(v,"id")
+        let folder = ""
+        let reverse:Vec<str> = []
+        let seen=Set<str>.new()
+        for _i in 0..64u64 {
+            if owners.contains(parent) { break }
+            if !seen.insert(parent.clone()) {break}
+            if (try labels.get(parent)).ok() is .Some(name) {
+                if folder=="" {folder=name.clone()}
+                if name!="" {reverse.push(name)}
+            }
+            parent = parents.get(parent) ?? break
+        }
+        let space = owners.get(parent) ?? first.clone()
+        let rank = ranks.get(parent) ?? 0
+        let spaceKey = keys.get(parent) ?? firstKey.clone()
+        let profile = profiles.get(spaceKey) ?? ""
+        let stacked = vertical.contains(group)
+        let folders:Vec<str> = []
+        while (try reverse.pop()).ok() is .Some(part) {folders.push(part)}
+        let itemID=field(v,"id")
+        let weight=weights.get(itemID) ?? 1000
+        let icon=icons.get(spaceKey) ?? ""
+        rows.push(Imported { space,folder,rank,title,url,spaceKey,profile,group,vertical:stacked,focus,folders,itemID,weight,icon })
+    }
+}
+
+fn imports(source:str) -> Vec<Imported> {
+    let out:Vec<Imported> = []
+    let v = std.json.Value.parse(source) ?? return out
+    let groups = member(member(v,"sidebar"),"containers")
+    for i in 0..groups.len() { collect_arc(elem(groups,i),mut out) }
+    out
+}
+
+@export("barc_import")
+pub fn preview(input:[u8],mut output:[u8]) -> u64 {
+    let text = std.text.from_utf8_slice(input) ?? return 0
+    answer(std.json.encode(imports(text)),mut output)
+}
+
+test "import doesn't follow cyclic parents or include executable URLs" {
+    let rows = imports(r#"{"sidebar":{"containers":[{"items":["x",{"id":"x","parentID":"x","data":{"tab":{"savedURL":"https://site"}}},{"id":"z","data":{"tab":{"savedURL":"javascript:test()"}}}]}]}}"#)
+    assert rows.len() == 1 && rows[0].url=="https://site"
+}
+
+// Apply the preview in one transaction. Preserve the original selection, so
+// the transport never loads any of these URLs until the user visits a Space.
+fn State.import_selection(mut s:State,a:Action) {
+    let spaces=Map<str,u64>.new()
+    let profiles=Map<str,u64>.new()
+    let panes=Map<str,u64>.new()
+    let original=s.spaces[s.index(s.current)].profile
+    for row in a.rows {
+        if !is_url(row.url) && !(row.emptySpace && row.url=="" && row.space!="") {continue}
+        let key=if row.spaceKey=="" {row.space.clone()} else {row.spaceKey.clone()}
+        if !spaces.contains(key) {
+            let id=s.next()
+            let profile=if row.profile=="" {original} else {profiles.get(row.profile) ?? id}
+            if row.profile!="" {profiles.insert(row.profile.clone(),profile)}
+            spaces.insert(key.clone(),s.spaces.len())
+            let palette=Palette{}
+            if row.palette is .Some(p) && p.valid() {palette=p.clone()}
+            s.spaces.push(Space {id,name:row.space.clone(),profile,theme:s.spaces.len()%8,icon:row.icon.clone(),palette})
+        }
+        if row.emptySpace { continue }
+        let i=spaces.get(key) ?? continue
+        let space=s.spaces[i].id
+        let path:Vec<str> = if row.folders.is_empty() {[row.folder.clone()]} else {row.folders.clone()}
+        let folderID=s.folder_path(space,path,row.rank==0)
+        let id=s.next()
+        let name=if row.title=="" {row.url.clone()} else {row.title.clone()}
+        s.tabs.push(Tab {id,space,title:name,url:row.url.clone(),home:row.url.clone(),
+            rank:std.num.min(row.rank,2),folder:row.folder.clone(),folderID,touched:a.now,archived:row.archived,
+            favicon:row.favicon.clone()})
+        if row.group!="" {
+            let group=row.group.clone()
+            let paneKey="$space:$group"
+            if !panes.contains(paneKey) {
+                panes.insert(paneKey.clone(),s.groups.len())
+                s.groups.push(Group{space,focus:id,vertical:row.vertical})
+            }
+            let k=panes.get(paneKey) ?? continue
+            if s.groups[k].slots.len()>=8 {continue}
+            s.groups[k].slots.push(Slot{tab:id,lane:id,length:std.num.min(10000,row.weight)})
+            if row.focus {s.groups[k].focus=id}
+            if s.groups[k].slots.len()>=2 && (s.spaces[i].active==0 || row.focus) {
+                s.spaces[i].active=s.groups[k].focus
+            }
+        }
+    }
+    if spaces.len()>0 {
+        s.welcome=false
+        s.migrate_settings(a.migration,spaces,profiles,original)
+    }
+}
+
+test "import is atomic, preserves profile grouping and a focused split" {
+    let a=Imported {space:"Client",folder:"",rank:0,title:"A",url:"https://a",profile:"second",group:"g"}
+    let b=a.clone()
+    b.title="B"
+    b.url="https://b"
+    b.focus=true
+    let c=a.clone()
+    c.space="Notes"
+    let s=apply(Action{op:"importSelection",rows:[a,b,c]})
+    assert s.current==1 && s.spaces.len()==3 && s.tabs.len()==3
+    assert s.spaces[1].active==4 && s.spaces[1].other==3 && s.spaces[1].reversed
+    assert s.spaces[1].profile==s.spaces[2].profile && s.spaces[1].profile!=1
+}

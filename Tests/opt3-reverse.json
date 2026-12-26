@@ -1,0 +1,1340 @@
+{
+  "hashes": {
+    "before": "71d3fd201233506a81ea98b104235abc1510f48cfc1710e1188e8c1c9e91f21c",
+    "candidate": "72996bcad8ac9ef802d75ba30be23014d553c1dbc7df727e70c84765c94b2f7e"
+  },
+  "trials": [
+    {
+      "name": "before",
+      "pair": 0,
+      "links": 24,
+      "page": 9.027,
+      "load": 11.009,
+      "screenshot": 8.831,
+      "total": 33.335
+    },
+    {
+      "name": "candidate",
+      "pair": 0,
+      "links": 24,
+      "page": 9.709,
+      "load": 11.31,
+      "screenshot": 8.839,
+      "total": 33.876
+    },
+    {
+      "name": "candidate",
+      "pair": 1,
+      "links": 24,
+      "page": 8.868,
+      "load": 10.619,
+      "screenshot": 9.1,
+      "total": 32.78
+    },
+    {
+      "name": "before",
+      "pair": 1,
+      "links": 24,
+      "page": 8.736,
+      "load": 10.389,
+      "screenshot": 8.641,
+      "total": 32.704
+    },
+    {
+      "name": "before",
+      "pair": 2,
+      "links": 24,
+      "page": 8.677,
+      "load": 10.276,
+      "screenshot": 9.066,
+      "total": 33.625
+    },
+    {
+      "name": "candidate",
+      "pair": 2,
+      "links": 24,
+      "page": 9.527,
+      "load": 11.406,
+      "screenshot": 9.347,
+      "total": 35.941
+    },
+    {
+      "name": "candidate",
+      "pair": 3,
+      "links": 24,
+      "page": 9.751,
+      "load": 11.664,
+      "screenshot": 9.125,
+      "total": 35.869
+    },
+    {
+      "name": "before",
+      "pair": 3,
+      "links": 24,
+      "page": 9.023,
+      "load": 10.699,
+      "screenshot": 8.586,
+      "total": 32.961
+    },
+    {
+      "name": "before",
+      "pair": 4,
+      "links": 24,
+      "page": 9.569,
+      "load": 11.328,
+      "screenshot": 9.02,
+      "total": 33.802
+    },
+    {
+      "name": "candidate",
+      "pair": 4,
+      "links": 24,
+      "page": 9.233,
+      "load": 10.857,
+      "screenshot": 9.29,
+      "total": 33.868
+    },
+    {
+      "name": "candidate",
+      "pair": 5,
+      "links": 24,
+      "page": 9.3,
+      "load": 11.082,
+      "screenshot": 9.226,
+      "total": 35.013
+    },
+    {
+      "name": "before",
+      "pair": 5,
+      "links": 24,
+      "page": 9.279,
+      "load": 10.972,
+      "screenshot": 9.194,
+      "total": 34.035
+    },
+    {
+      "name": "before",
+      "pair": 6,
+      "links": 24,
+      "page": 8.83,
+      "load": 10.648,
+      "screenshot": 9.043,
+      "total": 35.005
+    },
+    {
+      "name": "candidate",
+      "pair": 6,
+      "links": 24,
+      "page": 8.966,
+      "load": 10.712,
+      "screenshot": 9.112,
+      "total": 32.849
+    },
+    {
+      "name": "candidate",
+      "pair": 7,
+      "links": 24,
+      "page": 9.17,
+      "load": 10.719,
+      "screenshot": 8.941,
+      "total": 33.267
+    },
+    {
+      "name": "before",
+      "pair": 7,
+      "links": 24,
+      "page": 9.253,
+      "load": 11.054,
+      "screenshot": 8.841,
+      "total": 33.246
+    },
+    {
+      "name": "before",
+      "pair": 8,
+      "links": 24,
+      "page": 9.959,
+      "load": 12.058,
+      "screenshot": 9.166,
+      "total": 35.19
+    },
+    {
+      "name": "candidate",
+      "pair": 8,
+      "links": 24,
+      "page": 9.733,
+      "load": 11.451,
+      "screenshot": 9.376,
+      "total": 35.151
+    },
+    {
+      "name": "candidate",
+      "pair": 9,
+      "links": 24,
+      "page": 9.275,
+      "load": 10.91,
+      "screenshot": 8.811,
+      "total": 35.432
+    },
+    {
+      "name": "before",
+      "pair": 9,
+      "links": 24,
+      "page": 8.69,
+      "load": 10.334,
+      "screenshot": 9.246,
+      "total": 33.39
+    },
+    {
+      "name": "before",
+      "pair": 10,
+      "links": 24,
+      "page": 8.709,
+      "load": 10.178,
+      "screenshot": 8.993,
+      "total": 33.09
+    },
+    {
+      "name": "candidate",
+      "pair": 10,
+      "links": 24,
+      "page": 8.91,
+      "load": 10.56,
+      "screenshot": 8.796,
+      "total": 32.291
+    },
+    {
+      "name": "candidate",
+      "pair": 11,
+      "links": 24,
+      "page": 8.842,
+      "load": 10.444,
+      "screenshot": 9.187,
+      "total": 33.508
+    },
+    {
+      "name": "before",
+      "pair": 11,
+      "links": 24,
+      "page": 8.671,
+      "load": 10.221,
+      "screenshot": 9.185,
+      "total": 32.925
+    },
+    {
+      "name": "before",
+      "pair": 12,
+      "links": 24,
+      "page": 8.657,
+      "load": 10.109,
+      "screenshot": 8.769,
+      "total": 32.327
+    },
+    {
+      "name": "candidate",
+      "pair": 12,
+      "links": 24,
+      "page": 9.207,
+      "load": 10.851,
+      "screenshot": 8.825,
+      "total": 33.546
+    },
+    {
+      "name": "candidate",
+      "pair": 13,
+      "links": 24,
+      "page": 8.659,
+      "load": 10.319,
+      "screenshot": 8.705,
+      "total": 32.227
+    },
+    {
+      "name": "before",
+      "pair": 13,
+      "links": 24,
+      "page": 9.162,
+      "load": 10.841,
+      "screenshot": 8.669,
+      "total": 32.873
+    },
+    {
+      "name": "before",
+      "pair": 14,
+      "links": 24,
+      "page": 8.622,
+      "load": 10.168,
+      "screenshot": 8.763,
+      "total": 33.327
+    },
+    {
+      "name": "candidate",
+      "pair": 14,
+      "links": 24,
+      "page": 8.758,
+      "load": 10.421,
+      "screenshot": 8.9,
+      "total": 32.358
+    },
+    {
+      "name": "candidate",
+      "pair": 15,
+      "links": 24,
+      "page": 9.06,
+      "load": 10.787,
+      "screenshot": 9.131,
+      "total": 33.636
+    },
+    {
+      "name": "before",
+      "pair": 15,
+      "links": 24,
+      "page": 8.95,
+      "load": 10.694,
+      "screenshot": 8.743,
+      "total": 33.166
+    },
+    {
+      "name": "before",
+      "pair": 16,
+      "links": 24,
+      "page": 9.02,
+      "load": 10.613,
+      "screenshot": 9.023,
+      "total": 33.224
+    },
+    {
+      "name": "candidate",
+      "pair": 16,
+      "links": 24,
+      "page": 9.17,
+      "load": 10.922,
+      "screenshot": 8.775,
+      "total": 33.723
+    },
+    {
+      "name": "candidate",
+      "pair": 17,
+      "links": 24,
+      "page": 9.074,
+      "load": 10.719,
+      "screenshot": 8.819,
+      "total": 33.258
+    },
+    {
+      "name": "before",
+      "pair": 17,
+      "links": 24,
+      "page": 9.169,
+      "load": 10.883,
+      "screenshot": 9.087,
+      "total": 32.94
+    },
+    {
+      "name": "before",
+      "pair": 18,
+      "links": 24,
+      "page": 8.712,
+      "load": 10.362,
+      "screenshot": 8.719,
+      "total": 32.398
+    },
+    {
+      "name": "candidate",
+      "pair": 18,
+      "links": 24,
+      "page": 10.162,
+      "load": 11.991,
+      "screenshot": 8.845,
+      "total": 33.521
+    },
+    {
+      "name": "candidate",
+      "pair": 19,
+      "links": 24,
+      "page": 8.891,
+      "load": 10.431,
+      "screenshot": 8.91,
+      "total": 32.91
+    },
+    {
+      "name": "before",
+      "pair": 19,
+      "links": 24,
+      "page": 9.445,
+      "load": 11.372,
+      "screenshot": 8.584,
+      "total": 35.072
+    },
+    {
+      "name": "before",
+      "pair": 20,
+      "links": 24,
+      "page": 8.725,
+      "load": 10.235,
+      "screenshot": 8.535,
+      "total": 31.81
+    },
+    {
+      "name": "candidate",
+      "pair": 20,
+      "links": 24,
+      "page": 9.093,
+      "load": 10.838,
+      "screenshot": 9.041,
+      "total": 33.554
+    },
+    {
+      "name": "candidate",
+      "pair": 21,
+      "links": 24,
+      "page": 9.587,
+      "load": 11.502,
+      "screenshot": 9.333,
+      "total": 34.87
+    },
+    {
+      "name": "before",
+      "pair": 21,
+      "links": 24,
+      "page": 8.933,
+      "load": 10.524,
+      "screenshot": 8.672,
+      "total": 32.378
+    },
+    {
+      "name": "before",
+      "pair": 22,
+      "links": 24,
+      "page": 9.472,
+      "load": 11.382,
+      "screenshot": 8.894,
+      "total": 33.92
+    },
+    {
+      "name": "candidate",
+      "pair": 22,
+      "links": 24,
+      "page": 8.825,
+      "load": 10.32,
+      "screenshot": 8.81,
+      "total": 32.887
+    },
+    {
+      "name": "candidate",
+      "pair": 23,
+      "links": 24,
+      "page": 9.744,
+      "load": 11.409,
+      "screenshot": 8.883,
+      "total": 34.226
+    },
+    {
+      "name": "before",
+      "pair": 23,
+      "links": 24,
+      "page": 8.868,
+      "load": 10.397,
+      "screenshot": 9.13,
+      "total": 32.707
+    },
+    {
+      "name": "before",
+      "pair": 24,
+      "links": 24,
+      "page": 9.354,
+      "load": 10.794,
+      "screenshot": 8.887,
+      "total": 34.548
+    },
+    {
+      "name": "candidate",
+      "pair": 24,
+      "links": 24,
+      "page": 9.021,
+      "load": 10.802,
+      "screenshot": 8.931,
+      "total": 33.783
+    },
+    {
+      "name": "candidate",
+      "pair": 25,
+      "links": 24,
+      "page": 9.243,
+      "load": 10.867,
+      "screenshot": 9.224,
+      "total": 34.017
+    },
+    {
+      "name": "before",
+      "pair": 25,
+      "links": 24,
+      "page": 8.65,
+      "load": 10.124,
+      "screenshot": 8.662,
+      "total": 31.947
+    },
+    {
+      "name": "before",
+      "pair": 26,
+      "links": 24,
+      "page": 9.7,
+      "load": 11.606,
+      "screenshot": 9.036,
+      "total": 33.965
+    },
+    {
+      "name": "candidate",
+      "pair": 26,
+      "links": 24,
+      "page": 9.031,
+      "load": 10.717,
+      "screenshot": 8.785,
+      "total": 33.407
+    },
+    {
+      "name": "candidate",
+      "pair": 27,
+      "links": 24,
+      "page": 9.722,
+      "load": 11.175,
+      "screenshot": 9.403,
+      "total": 33.72
+    },
+    {
+      "name": "before",
+      "pair": 27,
+      "links": 24,
+      "page": 8.854,
+      "load": 10.26,
+      "screenshot": 9.009,
+      "total": 32.745
+    },
+    {
+      "name": "before",
+      "pair": 28,
+      "links": 24,
+      "page": 9.191,
+      "load": 10.732,
+      "screenshot": 9.042,
+      "total": 33.141
+    },
+    {
+      "name": "candidate",
+      "pair": 28,
+      "links": 24,
+      "page": 8.742,
+      "load": 10.287,
+      "screenshot": 8.67,
+      "total": 32.005
+    },
+    {
+      "name": "candidate",
+      "pair": 29,
+      "links": 24,
+      "page": 9.226,
+      "load": 10.782,
+      "screenshot": 9.1,
+      "total": 33.336
+    },
+    {
+      "name": "before",
+      "pair": 29,
+      "links": 24,
+      "page": 9.036,
+      "load": 10.666,
+      "screenshot": 8.858,
+      "total": 32.556
+    },
+    {
+      "name": "before",
+      "pair": 30,
+      "links": 24,
+      "page": 9.227,
+      "load": 10.828,
+      "screenshot": 9.191,
+      "total": 33.398
+    },
+    {
+      "name": "candidate",
+      "pair": 30,
+      "links": 24,
+      "page": 8.914,
+      "load": 10.536,
+      "screenshot": 8.719,
+      "total": 32.792
+    },
+    {
+      "name": "candidate",
+      "pair": 31,
+      "links": 24,
+      "page": 9.344,
+      "load": 10.931,
+      "screenshot": 9.274,
+      "total": 33.557
+    },
+    {
+      "name": "before",
+      "pair": 31,
+      "links": 24,
+      "page": 8.666,
+      "load": 10.182,
+      "screenshot": 8.888,
+      "total": 32.651
+    },
+    {
+      "name": "before",
+      "pair": 32,
+      "links": 24,
+      "page": 9.048,
+      "load": 10.415,
+      "screenshot": 8.866,
+      "total": 31.957
+    },
+    {
+      "name": "candidate",
+      "pair": 32,
+      "links": 24,
+      "page": 8.909,
+      "load": 10.603,
+      "screenshot": 9.076,
+      "total": 33.736
+    },
+    {
+      "name": "candidate",
+      "pair": 33,
+      "links": 24,
+      "page": 9.644,
+      "load": 11.318,
+      "screenshot": 8.991,
+      "total": 33.086
+    },
+    {
+      "name": "before",
+      "pair": 33,
+      "links": 24,
+      "page": 9.17,
+      "load": 10.72,
+      "screenshot": 8.844,
+      "total": 39.699
+    },
+    {
+      "name": "before",
+      "pair": 34,
+      "links": 24,
+      "page": 9.388,
+      "load": 11.245,
+      "screenshot": 9.086,
+      "total": 34.688
+    },
+    {
+      "name": "candidate",
+      "pair": 34,
+      "links": 24,
+      "page": 8.96,
+      "load": 10.44,
+      "screenshot": 8.752,
+      "total": 33.654
+    },
+    {
+      "name": "candidate",
+      "pair": 35,
+      "links": 24,
+      "page": 9.336,
+      "load": 11.149,
+      "screenshot": 8.834,
+      "total": 34.335
+    },
+    {
+      "name": "before",
+      "pair": 35,
+      "links": 24,
+      "page": 8.778,
+      "load": 10.388,
+      "screenshot": 9.155,
+      "total": 32.768
+    },
+    {
+      "name": "before",
+      "pair": 36,
+      "links": 24,
+      "page": 9.171,
+      "load": 10.83,
+      "screenshot": 8.901,
+      "total": 34.342
+    },
+    {
+      "name": "candidate",
+      "pair": 36,
+      "links": 24,
+      "page": 9.075,
+      "load": 10.669,
+      "screenshot": 8.87,
+      "total": 33.013
+    },
+    {
+      "name": "before",
+      "pair": 0,
+      "links": 500,
+      "page": 21.528,
+      "load": 23.081,
+      "screenshot": 9.109,
+      "total": 46.049
+    },
+    {
+      "name": "candidate",
+      "pair": 0,
+      "links": 500,
+      "page": 22.829,
+      "load": 24.68,
+      "screenshot": 9.454,
+      "total": 48.081
+    },
+    {
+      "name": "candidate",
+      "pair": 1,
+      "links": 500,
+      "page": 21.824,
+      "load": 23.449,
+      "screenshot": 9.574,
+      "total": 47.216
+    },
+    {
+      "name": "before",
+      "pair": 1,
+      "links": 500,
+      "page": 21.2,
+      "load": 22.92,
+      "screenshot": 9.318,
+      "total": 46.958
+    },
+    {
+      "name": "before",
+      "pair": 2,
+      "links": 500,
+      "page": 22.005,
+      "load": 23.498,
+      "screenshot": 9.441,
+      "total": 46.294
+    },
+    {
+      "name": "candidate",
+      "pair": 2,
+      "links": 500,
+      "page": 21.642,
+      "load": 23.212,
+      "screenshot": 9.75,
+      "total": 46.569
+    },
+    {
+      "name": "candidate",
+      "pair": 3,
+      "links": 500,
+      "page": 21.857,
+      "load": 23.689,
+      "screenshot": 9.567,
+      "total": 47.59
+    },
+    {
+      "name": "before",
+      "pair": 3,
+      "links": 500,
+      "page": 21.543,
+      "load": 23.123,
+      "screenshot": 9.481,
+      "total": 46.316
+    },
+    {
+      "name": "before",
+      "pair": 4,
+      "links": 500,
+      "page": 20.435,
+      "load": 22.025,
+      "screenshot": 9.034,
+      "total": 48.92
+    },
+    {
+      "name": "candidate",
+      "pair": 4,
+      "links": 500,
+      "page": 22.455,
+      "load": 24.235,
+      "screenshot": 9.38,
+      "total": 48.306
+    },
+    {
+      "name": "candidate",
+      "pair": 5,
+      "links": 500,
+      "page": 22.993,
+      "load": 24.636,
+      "screenshot": 9.563,
+      "total": 48.069
+    },
+    {
+      "name": "before",
+      "pair": 5,
+      "links": 500,
+      "page": 20.521,
+      "load": 22.28,
+      "screenshot": 9.639,
+      "total": 46.894
+    },
+    {
+      "name": "before",
+      "pair": 6,
+      "links": 500,
+      "page": 20.409,
+      "load": 21.965,
+      "screenshot": 9.482,
+      "total": 44.924
+    },
+    {
+      "name": "candidate",
+      "pair": 6,
+      "links": 500,
+      "page": 22.651,
+      "load": 24.327,
+      "screenshot": 9.302,
+      "total": 47.255
+    },
+    {
+      "name": "candidate",
+      "pair": 7,
+      "links": 500,
+      "page": 22.458,
+      "load": 24.068,
+      "screenshot": 9.81,
+      "total": 47.497
+    },
+    {
+      "name": "before",
+      "pair": 7,
+      "links": 500,
+      "page": 20.573,
+      "load": 22.074,
+      "screenshot": 9.373,
+      "total": 44.753
+    },
+    {
+      "name": "before",
+      "pair": 8,
+      "links": 500,
+      "page": 21.821,
+      "load": 23.293,
+      "screenshot": 9.812,
+      "total": 46.032
+    },
+    {
+      "name": "candidate",
+      "pair": 8,
+      "links": 500,
+      "page": 21.823,
+      "load": 23.54,
+      "screenshot": 9.562,
+      "total": 47.173
+    },
+    {
+      "name": "candidate",
+      "pair": 9,
+      "links": 500,
+      "page": 22.926,
+      "load": 24.581,
+      "screenshot": 9.261,
+      "total": 46.724
+    },
+    {
+      "name": "before",
+      "pair": 9,
+      "links": 500,
+      "page": 21.18,
+      "load": 22.69,
+      "screenshot": 9.511,
+      "total": 45.85
+    },
+    {
+      "name": "before",
+      "pair": 10,
+      "links": 500,
+      "page": 20.828,
+      "load": 22.338,
+      "screenshot": 9.504,
+      "total": 53.761
+    },
+    {
+      "name": "candidate",
+      "pair": 10,
+      "links": 500,
+      "page": 22.007,
+      "load": 23.525,
+      "screenshot": 9.354,
+      "total": 47.346
+    },
+    {
+      "name": "candidate",
+      "pair": 11,
+      "links": 500,
+      "page": 21.965,
+      "load": 23.436,
+      "screenshot": 9.512,
+      "total": 46.121
+    },
+    {
+      "name": "before",
+      "pair": 11,
+      "links": 500,
+      "page": 20.316,
+      "load": 21.723,
+      "screenshot": 9.507,
+      "total": 45.37
+    },
+    {
+      "name": "before",
+      "pair": 12,
+      "links": 500,
+      "page": 21.177,
+      "load": 22.852,
+      "screenshot": 9.53,
+      "total": 45.874
+    },
+    {
+      "name": "candidate",
+      "pair": 12,
+      "links": 500,
+      "page": 22.805,
+      "load": 24.369,
+      "screenshot": 9.665,
+      "total": 47.594
+    },
+    {
+      "name": "candidate",
+      "pair": 13,
+      "links": 500,
+      "page": 21.683,
+      "load": 23.242,
+      "screenshot": 9.485,
+      "total": 45.973
+    },
+    {
+      "name": "before",
+      "pair": 13,
+      "links": 500,
+      "page": 20.897,
+      "load": 22.525,
+      "screenshot": 9.415,
+      "total": 45.896
+    },
+    {
+      "name": "before",
+      "pair": 14,
+      "links": 500,
+      "page": 20.641,
+      "load": 22.251,
+      "screenshot": 9.179,
+      "total": 46.561
+    },
+    {
+      "name": "candidate",
+      "pair": 14,
+      "links": 500,
+      "page": 21.588,
+      "load": 23.308,
+      "screenshot": 9.638,
+      "total": 46.24
+    },
+    {
+      "name": "candidate",
+      "pair": 15,
+      "links": 500,
+      "page": 22.471,
+      "load": 24.216,
+      "screenshot": 9.514,
+      "total": 47.138
+    },
+    {
+      "name": "before",
+      "pair": 15,
+      "links": 500,
+      "page": 21.076,
+      "load": 22.701,
+      "screenshot": 9.516,
+      "total": 45.446
+    },
+    {
+      "name": "before",
+      "pair": 16,
+      "links": 500,
+      "page": 21.036,
+      "load": 22.855,
+      "screenshot": 9.538,
+      "total": 45.655
+    },
+    {
+      "name": "candidate",
+      "pair": 16,
+      "links": 500,
+      "page": 21.558,
+      "load": 23.045,
+      "screenshot": 9.833,
+      "total": 46.483
+    },
+    {
+      "name": "candidate",
+      "pair": 17,
+      "links": 500,
+      "page": 21.619,
+      "load": 23.191,
+      "screenshot": 9.48,
+      "total": 46.12
+    },
+    {
+      "name": "before",
+      "pair": 17,
+      "links": 500,
+      "page": 20.212,
+      "load": 21.872,
+      "screenshot": 9.531,
+      "total": 44.325
+    },
+    {
+      "name": "before",
+      "pair": 18,
+      "links": 500,
+      "page": 20.411,
+      "load": 21.847,
+      "screenshot": 9.454,
+      "total": 44.744
+    },
+    {
+      "name": "candidate",
+      "pair": 18,
+      "links": 500,
+      "page": 21.725,
+      "load": 23.195,
+      "screenshot": 9.68,
+      "total": 45.951
+    },
+    {
+      "name": "candidate",
+      "pair": 19,
+      "links": 500,
+      "page": 21.19,
+      "load": 22.573,
+      "screenshot": 9.169,
+      "total": 45.367
+    },
+    {
+      "name": "before",
+      "pair": 19,
+      "links": 500,
+      "page": 21.248,
+      "load": 22.994,
+      "screenshot": 9.598,
+      "total": 46.271
+    },
+    {
+      "name": "before",
+      "pair": 20,
+      "links": 500,
+      "page": 20.444,
+      "load": 22.017,
+      "screenshot": 9.412,
+      "total": 44.726
+    },
+    {
+      "name": "candidate",
+      "pair": 20,
+      "links": 500,
+      "page": 21.375,
+      "load": 22.894,
+      "screenshot": 9.801,
+      "total": 46.48
+    },
+    {
+      "name": "candidate",
+      "pair": 21,
+      "links": 500,
+      "page": 21.788,
+      "load": 23.386,
+      "screenshot": 9.291,
+      "total": 45.559
+    },
+    {
+      "name": "before",
+      "pair": 21,
+      "links": 500,
+      "page": 20.88,
+      "load": 22.498,
+      "screenshot": 9.454,
+      "total": 46.334
+    },
+    {
+      "name": "before",
+      "pair": 22,
+      "links": 500,
+      "page": 21.472,
+      "load": 23.021,
+      "screenshot": 9.515,
+      "total": 45.281
+    },
+    {
+      "name": "candidate",
+      "pair": 22,
+      "links": 500,
+      "page": 22.884,
+      "load": 24.334,
+      "screenshot": 9.687,
+      "total": 46.747
+    },
+    {
+      "name": "candidate",
+      "pair": 23,
+      "links": 500,
+      "page": 21.576,
+      "load": 23.039,
+      "screenshot": 9.493,
+      "total": 46.338
+    },
+    {
+      "name": "before",
+      "pair": 23,
+      "links": 500,
+      "page": 20.452,
+      "load": 21.959,
+      "screenshot": 9.084,
+      "total": 44.025
+    },
+    {
+      "name": "before",
+      "pair": 24,
+      "links": 500,
+      "page": 20.512,
+      "load": 21.996,
+      "screenshot": 9.21,
+      "total": 44.246
+    },
+    {
+      "name": "candidate",
+      "pair": 24,
+      "links": 500,
+      "page": 21.629,
+      "load": 23.169,
+      "screenshot": 9.523,
+      "total": 46.03
+    },
+    {
+      "name": "candidate",
+      "pair": 25,
+      "links": 500,
+      "page": 22.01,
+      "load": 23.643,
+      "screenshot": 9.66,
+      "total": 46.35
+    },
+    {
+      "name": "before",
+      "pair": 25,
+      "links": 500,
+      "page": 21.743,
+      "load": 23.129,
+      "screenshot": 9.47,
+      "total": 45.546
+    },
+    {
+      "name": "before",
+      "pair": 26,
+      "links": 500,
+      "page": 20.733,
+      "load": 22.239,
+      "screenshot": 9.489,
+      "total": 44.691
+    },
+    {
+      "name": "candidate",
+      "pair": 26,
+      "links": 500,
+      "page": 22.412,
+      "load": 24.016,
+      "screenshot": 9.484,
+      "total": 46.658
+    },
+    {
+      "name": "candidate",
+      "pair": 27,
+      "links": 500,
+      "page": 21.403,
+      "load": 23.005,
+      "screenshot": 9.388,
+      "total": 45.45
+    },
+    {
+      "name": "before",
+      "pair": 27,
+      "links": 500,
+      "page": 21.187,
+      "load": 22.725,
+      "screenshot": 9.463,
+      "total": 45.175
+    },
+    {
+      "name": "before",
+      "pair": 28,
+      "links": 500,
+      "page": 21.007,
+      "load": 22.431,
+      "screenshot": 9.209,
+      "total": 44.676
+    },
+    {
+      "name": "candidate",
+      "pair": 28,
+      "links": 500,
+      "page": 23.345,
+      "load": 24.818,
+      "screenshot": 9.464,
+      "total": 47.315
+    },
+    {
+      "name": "candidate",
+      "pair": 29,
+      "links": 500,
+      "page": 22.924,
+      "load": 24.639,
+      "screenshot": 9.518,
+      "total": 47.123
+    },
+    {
+      "name": "before",
+      "pair": 29,
+      "links": 500,
+      "page": 21.371,
+      "load": 23.116,
+      "screenshot": 9.366,
+      "total": 45.884
+    },
+    {
+      "name": "before",
+      "pair": 30,
+      "links": 500,
+      "page": 20.976,
+      "load": 22.357,
+      "screenshot": 9.52,
+      "total": 45.44
+    },
+    {
+      "name": "candidate",
+      "pair": 30,
+      "links": 500,
+      "page": 21.678,
+      "load": 23.106,
+      "screenshot": 9.448,
+      "total": 46.025
+    },
+    {
+      "name": "candidate",
+      "pair": 31,
+      "links": 500,
+      "page": 22.035,
+      "load": 23.605,
+      "screenshot": 9.375,
+      "total": 46.478
+    },
+    {
+      "name": "before",
+      "pair": 31,
+      "links": 500,
+      "page": 20.612,
+      "load": 22.087,
+      "screenshot": 9.473,
+      "total": 44.331
+    },
+    {
+      "name": "before",
+      "pair": 32,
+      "links": 500,
+      "page": 21.567,
+      "load": 23.104,
+      "screenshot": 9.555,
+      "total": 45.012
+    },
+    {
+      "name": "candidate",
+      "pair": 32,
+      "links": 500,
+      "page": 22.408,
+      "load": 24.046,
+      "screenshot": 9.799,
+      "total": 47.266
+    },
+    {
+      "name": "candidate",
+      "pair": 33,
+      "links": 500,
+      "page": 21.643,
+      "load": 23.294,
+      "screenshot": 9.331,
+      "total": 46.778
+    },
+    {
+      "name": "before",
+      "pair": 33,
+      "links": 500,
+      "page": 20.969,
+      "load": 22.508,
+      "screenshot": 9.069,
+      "total": 44.504
+    },
+    {
+      "name": "before",
+      "pair": 34,
+      "links": 500,
+      "page": 20.255,
+      "load": 21.844,
+      "screenshot": 9.311,
+      "total": 44.619
+    },
+    {
+      "name": "candidate",
+      "pair": 34,
+      "links": 500,
+      "page": 22.54,
+      "load": 24.199,
+      "screenshot": 9.957,
+      "total": 47.117
+    },
+    {
+      "name": "candidate",
+      "pair": 35,
+      "links": 500,
+      "page": 23.047,
+      "load": 24.87,
+      "screenshot": 9.562,
+      "total": 47.701
+    },
+    {
+      "name": "before",
+      "pair": 35,
+      "links": 500,
+      "page": 21.805,
+      "load": 23.418,
+      "screenshot": 9.47,
+      "total": 46.594
+    },
+    {
+      "name": "before",
+      "pair": 36,
+      "links": 500,
+      "page": 20.268,
+      "load": 21.958,
+      "screenshot": 9.393,
+      "total": 44.473
+    },
+    {
+      "name": "candidate",
+      "pair": 36,
+      "links": 500,
+      "page": 22.386,
+      "load": 24.11,
+      "screenshot": 9.198,
+      "total": 46.566
+    }
+  ]
+}

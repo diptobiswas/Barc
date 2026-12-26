@@ -1,0 +1,10 @@
+--- a/pkg/app/cdp_nav.blood
++++ b/pkg/app/cdp_nav.blood
+@@ -431,6 +431,7 @@
+ /// Actions which may replace the document must wait for the command reply.
+ priv fn page_wishes(mut c: Cdp, mut p: web.Page) {
+     link_downloads(mut c, mut p)
++    barc_openings(mut c,mut p)
+     let i: u64 = 0
+     while i < p.host.tools.popups.len() {
+         if p.host.tools.popups[i].window != c.window { i += 1; continue }

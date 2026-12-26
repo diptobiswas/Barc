@@ -1,0 +1,6 @@
+Package {
+    name: "barcfonts"
+    entry: "barcfonts.main"
+    caps: [.Fs, .Stdio, .Env]
+    deps: [Dep { name: "fonts" }]
+}

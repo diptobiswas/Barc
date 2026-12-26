@@ -1,0 +1,128 @@
+namespace barc
+
+// The board is in points, independent of backing scale. Every operation
+// receives world coordinates and returns world coordinates. Rendering and
+// hit testing use a single inverse transform on the Mac.
+@export("barc_easel_zoom")
+pub fn easel_zoom(current:f64,delta:f64)->f64 {
+    std.f64.clamp(current*(1.0+delta),0.1,4.0)
+}
+
+fn wing(x:f64)->f64 {if x>0.0 {x} else {0.0}}
+
+@export("barc_easel_pan")
+pub fn easel_pan(old_left:f64,old_width:f64,left:f64,width:f64,home:f64,pointer:f64)->f64 {
+    if width<old_width && (pointer<0.0 || pointer>home) {return left}
+    let offset=old_left+(old_width-home)/2.0
+    let allowance=wing((home-old_width)/2.0)
+    let margin=wing((home-width)/2.0)
+    let center=(home-width)/2.0
+    std.f64.clamp(left,center-margin-wing(-offset-allowance),center+margin+wing(offset-allowance))
+}
+
+// Trace the nearest of the edge, centre and far edge of every other
+// object on one axis. Resolve ties in stacking order.
+@export("barc_easel_snap")
+pub fn easel_snap(start:f64,size:f64,others:[f64],mut output:[f64])->bool {
+    if others.len()%2!=0 || output.len()<2 {return false}
+    let best=7.0
+    for i in 0..3 {
+        let from=start+size*i.to_f64()/2.0
+        for k in 0..others.len()/2 {
+            for j in 0..3 {
+                let target=others[k*2]+others[k*2+1]*j.to_f64()/2.0
+                let offset=target-from
+                if std.f64.abs(offset)<std.f64.abs(best) && std.f64.abs(offset)<=6.0 {
+                    output[0]=offset
+                    output[1]=target
+                    best=offset
+                }
+            }
+        }
+    }
+    best!=7.0
+}
+
+// Sorted pairs of origin and length. Negative available space packs
+// directly against each preceding object. Flat arrows remain eligible.
+@export("barc_easel_spacing")
+pub fn easel_spacing(edges:[f64],mut starts:[f64])->bool {
+    let count=edges.len()/2
+    if edges.len()%2!=0 || count<3 || starts.len()<count {return false}
+    let sum=0.0
+    let far=edges[0]
+    for i in 0..count {
+        let start=edges[2*i]
+        let size=edges[2*i+1]
+        if size<0.0 || (i>0 && start<edges[2*i-2]) {return false}
+        if start+size>far {far=start+size}
+        sum+=size
+    }
+    let gap=wing(far-edges[0]-sum)/(count-1).to_f64()
+    let point=edges[0]
+    for i in 0..count {
+        starts[i]=point
+        point+=edges[i*2+1]+gap
+    }
+    true
+}
+
+fn board_address(s:str)->bool {
+    if s.len()!=44 || !s.starts_with("easel://") {return false}
+    for i in 8..44 {
+        let b=s.byte(i)
+        if i is 16|21|26|31 {if b!=45 {return false}}
+        else if !((b>=48 && b<=57) || (b>=65 && b<=70)) {return false}
+    }
+    true
+}
+
+fn State.board_change(mut s:State,a:Action) {
+    if !board_address(a.text) {return}
+    if a.op=="deleteEasel" {
+        s.tabs.retain {t=> t.kind!="easel" || t.url!=a.text || t.ownerProfile!=a.value}
+        return
+    }
+    if a.arg=="" {return}
+    for tab in mut s.tabs {
+        if tab.kind!="easel" {continue}
+        if tab.id==a.id && tab.url=="" {
+            tab.url=a.text.clone()
+            tab.home=a.text.clone()
+            tab.ownerProfile=a.value
+            tab.body=""
+        }
+        if tab.url==a.text && tab.ownerProfile==a.value {
+            tab.title=a.arg.clone()
+        }
+    }
+}
+
+test "Easel links retain uppercase UUIDs and reject extra paths" {
+    assert board_address("easel://200FA3B3-4D9B-1111-B1A1-334455669900")
+    assert !board_address("easel://200FA3B3-4D9B-1111-B1A1-334455669900/")
+    assert !board_address("https://200FA3B3-4D9B-1111-B1A1-334455669900")
+}
+
+test "Easel zoom respects centre and existing horizontal excursions" {
+    assert easel_zoom(0.11,-0.9)==0.1 && easel_zoom(3.1,0.9)==4.0
+    assert easel_pan(0.0,960.0,-99.0,1200.0,960.0,81.0)==-120.0
+    assert easel_pan(-120.0,1200.0,-88.0,960.0,960.0,-30.0)==-88.0
+}
+
+test "Easel snapping uses a six point tolerance in canvas space" {
+    let answer=[0.0f64,0.0]
+    assert easel_snap(53.0,50.0,[0.0,50.0,105.0,12.0],mut answer)
+    assert answer[0]==2.0 && answer[1]==105.0
+    assert easel_snap(64.0,5.0,[0.0,58.0],mut answer)
+    assert !easel_snap(64.0,5.0,[0.0,57.0],mut answer)
+}
+
+test "Easel spacing supports mixed widths and touching objects" {
+    let list=[0.0f64,0.0,0.0]
+    assert easel_spacing([0.0,10.0,30.0,20.0,80.0,7.0],mut list)
+    assert list[1]==35.0 && list[2]==80.0
+    assert easel_spacing([0.0,10.0,2.0,30.0,5.0,15.0],mut list)
+    assert list[1]==10.0 && list[2]==40.0
+    assert !easel_spacing([0.0,10.0,2.0,30.0],mut list)
+}

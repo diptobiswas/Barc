@@ -1,0 +1,42 @@
+/// Build a local catalog in Blood Browser's native index format.
+/// Only machine-wide font directories. Never a user's font directory,
+/// browser profile or visited documents. No font binaries in the index.
+namespace barcfonts
+
+fn catalog(mut db: fonts.FontDb) -> u64 needs { std.sys.Fs } {
+    let dirs:Vec<str> = ["/System/Library/Fonts", "/Library/Fonts"]
+    let paths:Vec<str> = []
+    while (try dirs.pop()).ok() is .Some(dir) {
+        let entries=std.sys.Fs.list(dir) ?? continue
+        for entry in entries {
+            if entry.name.starts_with(".") {continue}
+            let path=std.path.join(dir,entry.name)
+            if entry.kind is .Dir {dirs.push(move path);continue}
+            if !(entry.kind is .File) {continue}
+            let n=entry.name.ascii_lower_str()
+            if n.ends_with(".ttf") || n.ends_with(".otf") || n.ends_with(".ttc")
+                || n.ends_with(".otc") || n.ends_with(".dfont") {paths.push(move path)}
+        }
+    }
+    paths.sort_by {a,b => a.cmp(b)}
+    let count=0u64
+    for path in paths {
+        let stat=std.sys.Fs.stat(path) ?? continue
+        let data=std.sys.Fs.read_regular_bounded_nofollow(path,268435456) ?? continue
+        db.index_file(path,stat.len,stat.modified.ns,data.view_of())
+        if db.has_file(path) {count+=1}
+    }
+    count
+}
+
+pub fn main() -> u8 needs {std.sys.Fs,std.sys.Stdio,std.sys.Env} {
+    let args=std.os.args()
+    if args.len()!=1 {return 2}
+    let db=fonts.FontDb.new()
+    let count=catalog(mut db)
+    if count==0 {return 3}
+    let bytes=db.save_index()
+    std.sys.Fs.write_atomic(args[0],bytes) ?? return 4
+    std.sys.Stdio.write_out("Indexed $count fonts\n") ?? return 5
+    0
+}

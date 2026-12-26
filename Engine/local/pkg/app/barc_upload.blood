@@ -1,0 +1,29 @@
+/// Bytes granted by the native picker. A file name never becomes a path.
+namespace app
+
+priv fn barc_files(mut p:web.Page,a:NodeAt,values:std.json.Value) fails { CdpError } {
+    let uploads:Vec<web.Upload>=[]
+    let size=0u64
+    if !values.is_array() || values.len()%4!=0 || values.len()>256 {
+        fail cdp_params("Expected a list of selected files")
+    }
+    for i in 0..values.len()/4 {
+        let offset=i*4
+        let name=(values.at_view(offset) ?? fail cdp_params("Missing name")).as_str() ?? ""
+        if name=="" || name=="." || name==".." || name.len()>1024 || name.contains("/") || name.contains("\0") {
+            fail cdp_params("Invalid selected file name")
+        }
+        let mime=(values.at_view(offset+1) ?? fail cdp_params("Missing type")).as_str() ?? ""
+        let time=(values.at_view(offset+2) ?? fail cdp_params("Missing date")).as_str() ?? ""
+        let encoded=(values.at_view(offset+3) ?? fail cdp_params("Missing file")).as_str() ?? ""
+        let data=std.enc.base64_decode_vec(encoded,.Standard) ?? fail cdp_params("Incorrect file encoding")
+        size+=data.len()
+        if size>16_777_216 {fail cdp_params("Files exceed the 16 MiB picker limit")}
+        let kind=if mime=="" {mime_of(name)} else {base.own(mime)}
+        uploads.push(web.Upload{name:base.own(name),mime:kind,data:move data,modified_ms:(std.num.parse_u64(time) ?? 0).to_i64()})
+    }
+    let h=p.open_heap(a.doc) ?? fail cdp_fail("Scripts are disabled")
+    let ok=web.user_files(mut p.runtimes[h.ix],a.node,move uploads)
+    p.close_heap(h)
+    if !ok {fail cdp_fail("The input is no longer available")}
+}

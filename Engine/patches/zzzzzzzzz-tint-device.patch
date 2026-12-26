@@ -1,0 +1,44 @@
+--- a/pkg/paint/display.blood
++++ b/pkg/paint/display.blood
+@@ -22,6 +22,7 @@
+ 
+ pub struct Device {
+     canvas: raster.Canvas
++    tint: BarcTint = BarcTint{}
+     record: bool = false
+     economy: bool = false
+     ops: Vec<Draw> = []
+@@ -107,16 +108,21 @@
+     if c.record { c.ops.push(.ClipPath(p.clone(),rule)) } else { c.canvas.clip_path(p,rule) }
+ }
+ pub fn Device.fill_rect(mut c: Device, r: base.Rect, color: base.Color) {
+-    if c.record { c.ops.push(.Rect(r,color)) } else { c.canvas.fill_rect(r,color) }
++    if c.record { c.ops.push(.Rect(r,color)) } else { c.canvas.fill_rect(r,c.tint.ink(color)) }
+ }
+ pub fn Device.fill(mut c: Device, p: raster.Path, rule: raster.FillRule, s: raster.Source, blend: raster.Blend) {
+-    if c.record { c.ops.push(.Fill(p.clone(),rule,s.clone())) } else { c.canvas.fill(p,rule,s,blend) }
++    if c.record { c.ops.push(.Fill(p.clone(),rule,s.clone())) }
++    else if c.tint.active { c.canvas.fill(p,rule,c.tint.source(s),blend) }
++    else { c.canvas.fill(p,rule,s,blend) }
+ }
+ pub fn Device.stroke(mut c: Device, p: raster.Path, st: raster.Stroke, s: raster.Source, blend: raster.Blend) {
+-    if c.record { c.ops.push(.Stroke(p.clone(),st.clone(),s.clone())) } else { c.canvas.stroke(p,st,s,blend) }
++    if c.record { c.ops.push(.Stroke(p.clone(),st.clone(),s.clone())) }
++    else if c.tint.active { c.canvas.stroke(p,st,c.tint.source(s),blend) }
++    else { c.canvas.stroke(p,st,s,blend) }
+ }
+ /// A stroke measured in the space of `host`; `m` is the current transform. A recording gets its outline.
+ pub fn Device.stroke_fixed(mut c: Device, p: raster.Path, st: raster.Stroke, s: raster.Source, blend: raster.Blend, host: base.Affine, m: base.Affine) {
++    if !c.record && c.tint.active { c.canvas.stroke_fixed(p,st,c.tint.source(s),blend,host); return }
+     if !c.record { c.canvas.stroke_fixed(p,st,s,blend,host); return }
+     if invert(host) is .Some(out) && invert(m) is .Some(back) {
+         let o = raster.outline(p.transformed(out.mul(m)),st,scale_of(host))
+@@ -124,7 +130,7 @@
+     }
+ }
+ pub fn Device.shadow(mut c: Device, p: raster.Path, sigma: f32, color: base.Color) {
+-    if c.record { c.ops.push(.Shadow(p.clone(),sigma,color)) } else { c.canvas.shadow(p,sigma,color) }
++    if c.record { c.ops.push(.Shadow(p.clone(),sigma,color)) } else { c.canvas.shadow(p,sigma,c.tint.ink(color)) }
+ }
+ pub fn Device.push_layer(mut c: Device, alpha: f32, blend: raster.Blend, move filters: Vec<raster.Filter>) {
+     if c.record { c.ops.push(.Layer(alpha,blend,move filters)) } else { c.canvas.push_layer(alpha,blend,move filters) }

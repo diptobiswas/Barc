@@ -1,0 +1,91 @@
+namespace barc
+
+// The native URL parser supplies a canonical host and path. History never
+// crosses a profile or a team's Confluence workspace. Keep only the newest
+// visit for each document even when its query or fragment changed.
+@derive(std.Json)
+struct Destination {
+    profile:u64
+    site:str
+    host:str
+    key:str
+    title:str
+    url:str
+    at:u64
+}
+@derive(std.Json)
+struct PreviewRequest {
+    pinned:Destination
+    rows:Vec<Destination>
+}
+fn eligible_preview(d:Destination)->bool {
+    let skip=["notion.so/samlauthcallback","notion.so/externalintegrationauthcallback",
+              "notion.so/googlepopupcallback","notion.so/oauth2callback","figma.com/files/recent"]
+    for key in skip {if d.key.starts_with(key) {return false}}
+    is_url(d.url) && d.title!="" && d.title!=d.url && d.key!=""
+}
+fn preview_rows(mut req:PreviewRequest)->Vec<Destination> {
+    let result:Vec<Destination>=[]
+    req.rows.sort_by {x,y=>y.at.cmp(x.at)}
+    let used=Set<str>.new()
+    let _=used.insert(req.pinned.key.clone())
+    for item in move std.mem.take(mut req.rows) {
+        if item.profile!=req.pinned.profile || item.site!=req.pinned.site {continue}
+        if item.site=="confluence" && item.host!=req.pinned.host {continue}
+        if !eligible_preview(item) || !used.insert(item.key.clone()) {continue}
+        result.push(move item)
+        if result.len()>=20 {break}
+    }
+    result
+}
+
+@export("barc_recent_pages")
+pub fn recent_pages(input:[u8],mut output:[u8])->u64 {
+    let request=std.json.decode<PreviewRequest>(std.text.from_utf8_slice(input) ?? return 0) ?? return 0
+    answer(std.json.encode(preview_rows(mut request)),mut output)
+}
+
+test "preview excludes auth routes, duplicate URLs, other profiles and sites" {
+    let pin=Destination{site:"notion",host:"notion.so",key:"notion.so",profile:5,url:"https://notion.so/",title:"Notion",at:1}
+    let good=pin.clone()
+    good.key="notion.so/project"
+    good.title="Project"
+    good.url="https://notion.so/project"
+    let recent=good.clone();recent.at=7
+    let login=good.clone();login.key="notion.so/googlepopupcallback"
+    let wrong=good.clone();wrong.profile=3;wrong.at=77
+    let src:Vec<Destination>=[pin.clone(),good.clone(),move login,move wrong,move recent]
+    let batch=PreviewRequest{pinned:move pin,rows:src}
+    let result=preview_rows(mut batch)
+    assert result.len()==1 && result[0].at==7
+}
+test "preview explicitly separates Confluence tenants" {
+    let pin=Destination{site:"confluence",host:"one.atlassian.net",key:"one.atlassian.net/wiki",
+        profile:1,url:"https://one.atlassian.net/wiki",title:"Wiki",at:1}
+    let other=pin.clone()
+    other.host="two.atlassian.net";other.key="two.atlassian.net/wiki/notes"
+    let rows:Vec<Destination>=[move other]
+    let batch=PreviewRequest{pinned:pin,rows}
+    assert preview_rows(mut batch).is_empty()
+}
+
+@export("barc_folder_duration")
+pub fn folder_duration(folded:bool,reduced:bool)->u32 {
+    if reduced {0} else if folded {250} else {200}
+}
+
+@export("barc_folder_step")
+pub fn folder_step(selected:u32,count:u32,reverse:bool)->u32 {
+    if count==0 {return 0}
+    let current=std.num.min(selected,count-1)
+    if reverse {
+        if current==0 {count-1} else {current-1}
+    } else if current==count-1 {0} else {current+1}
+}
+
+test "folder motion respects the system and wraps both ends" {
+    assert folder_duration(false,false)==200 && folder_duration(true,false)==250
+    assert folder_duration(false,true)==0 && folder_duration(true,true)==0
+    assert folder_step(0,2,true)==1 && folder_step(1,2,false)==0
+    assert folder_step(12,4,true)==2 && folder_step(0,0,false)==0
+}

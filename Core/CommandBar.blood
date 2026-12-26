@@ -1,0 +1,167 @@
+namespace barc
+
+@derive(std.Json)
+struct Suggestion {
+    id:u64
+    title:str
+    url:str
+    kind:str
+    score:u64
+    recent:u64
+}
+
+fn hostname(raw:str)->str {
+    let parts=raw.split("://")
+    if parts.len() != 2 { return "" }
+    let host=parts[1].split("/")[0].ascii_lower_str()
+    if host.starts_with("www.") { host[4..].trim() } else { host }
+}
+fn quality(q:str, title:str, url:str)->u64 {
+    if q=="" {return 1}
+    let host=hostname(url)
+    if q==host || q==url.ascii_lower_str(){return 6}
+    if host.starts_with(q){return 5}
+    let name=title.ascii_lower_str()
+    if name.starts_with(q){return 4}
+    if name.contains(q){return 3}
+    if url.ascii_lower_str().contains(q){return 2}
+    0
+}
+fn State.suggestions(s:State,raw:str,split:bool,scope:str="")->Vec<Suggestion> {
+    let q=raw.trim().ascii_lower_str()
+    let out:Vec<Suggestion>=[]
+    let seen=Set<str>.new()
+    let i=s.index(s.current)
+    if i>=s.spaces.len(){return out}
+    let profile=s.spaces[i].profile
+    let only=scope=="%"
+    if !only && scope!="" {
+        for rule in s.rules {
+            if rule.profile==profile && rule.kind=="keyword" && scope==rule.name {
+                if q!="" {
+                    let link=rule.target.replace("%s",query_value(raw.trim()))
+                    if is_url(link) {out.push(Suggestion{id:0,title:raw.trim(),url:link,kind:"site",score:100,recent:0})}
+                }
+                return out
+            }
+        }
+        return out
+    }
+    for rule in s.rules {
+        if !only && rule.profile==profile && rule.kind=="alias" && raw.ascii_lower_str()==rule.name {
+            out.push(Suggestion{id:0,title:rule.name.clone(),url:rule.target.clone(),kind:"alias",score:100,recent:0})
+        }
+    }
+    if q!="" && !split && !only {
+        for p in s.settings.picks {
+            if p.profile!=profile || p.query!=q {continue}
+            let id=0u64
+            for t in s.tabs {
+                let si=s.index(t.space)
+                if t.url==p.url && t.archived==0 && (s.available(i,t) || !s.settings.enabled("spaceResults",true)) && si<s.spaces.len() && s.spaces[si].profile==profile {
+                    id=t.id
+                    break
+                }
+            }
+            if id==0 && p.tab {continue}
+            let name=if p.title=="" {p.url.clone()} else {p.title.clone()}
+            let _=seen.insert(p.url.clone())
+            out.push(Suggestion{id,title:name,url:p.url.clone(),kind:if id>0 {"choose"}else{"history"},score:88,recent:p.at})
+        }
+    }
+    for pass in 0..2u64 {
+        for t in s.tabs {
+            let k=s.index(t.space)
+            if k>=s.spaces.len() || s.spaces[k].profile!=profile {continue}
+            let closed=t.archived>0
+            if closed!=(pass==1) {continue}
+            if only && (closed || !s.available(i,t)) {continue}
+            if !closed && !s.available(i,t) && s.settings.enabled("spaceResults",true) {continue}
+            if split {
+                if (!closed && !s.available(i,t)) || (closed && t.space!=s.current) || t.id==s.spaces[i].active {continue}
+                let group=s.group(s.current,s.spaces[i].active)
+                if group<s.groups.len() && s.groups[group].includes(t.id) {continue}
+            }
+            if !only && q=="" && (t.id==s.spaces[i].active || closed) {continue}
+            let name=if t.label!="" {t.label.clone()}else{t.title.clone()}
+            let rank=quality(q,name,t.url)
+            if rank==0 || (t.url!="" && !seen.insert(t.url.clone())) {continue}
+            let kind=if split {"pair"}else if closed {"restore"}else{"choose"}
+            out.push(Suggestion { id:t.id,title:name,url:t.url.clone(),kind,score:rank*10+if closed {0}else{2},recent:t.touched })
+        }
+    }
+    if !only && !q.is_empty() {
+        for h in s.visits {
+            if h.profile!=profile || seen.contains(h.url) {continue}
+            let rank=quality(q,h.title,h.url)
+            if rank==0 {continue}
+            let _=seen.insert(h.url.clone())
+            out.push(Suggestion {id:0,title:h.title.clone(),url:h.url.clone(),kind:"history",score:rank*10,recent:h.at})
+        }
+    }
+    out.sort_by { a,b =>
+        if a.score!=b.score {b.score.cmp(a.score)}
+        else if a.recent!=b.recent {b.recent.cmp(a.recent)}
+        else {b.id.cmp(a.id)}
+    }
+    let limit=if !only && q=="" {std.num.min(s.settings.recents,20)} else {std.num.clamp(s.settings.suggestions,5,30)}
+    if out.len()>limit {out=out.slice(0,limit)}
+    out
+}
+@export("barc_suggest")
+pub fn suggest(input:[u8],mut output:[u8])->u64 {
+    let a=std.json.decode<Action>(std.text.from_utf8_slice(input) ?? return 0) ?? return 0
+    answer(std.json.encode(a.state.suggestions(a.text,a.op=="split",a.arg)),mut output)
+}
+test "profile-filtered results, exact host, archive and history deduplication" {
+    let s=apply(Action {op:"open",text:"www.test.local"})
+    s.change(Action{op:"loaded",id:2,text:"https://www.test.local",arg:"A test"})
+    s.change(Action{op:"open",text:"other.local",arg:"Test notes"})
+    let matches=s.suggestions("TEst",false)
+    assert matches.len()==2 && matches[0].id==2
+    s.change(Action{op:"close",id:2})
+    let closed=s.suggestions("test",false)
+    assert closed.len()==2 && closed[0].kind=="restore"
+    let split=s.suggestions("test",true)
+    assert split.len()==1 && split[0].kind=="pair"
+    s.change(Action{op:"newSpace"})
+    assert s.suggestions("test",false).is_empty()
+}
+
+@export("barc_command_first")
+pub fn first_row(chosen:u64,count:u64,previous:u64)->u64 {
+    if count<=5 {return 0}
+    let start=std.num.min(previous,count-5)
+    if chosen<start {return chosen}
+    if chosen>=start+5 {return std.num.min(chosen-4,count-5)}
+    start
+}
+
+test "five recents, fifteen typed matches, configurable row counts and minimal scrolling" {
+    let s=State{}
+    for i in 1u64..=17 {s.change(Action{op:"open",text:"https://list.test/$i",now:i})}
+    s.change(Action{op:"unload",id:s.spaces[0].active})
+    let five=s.suggestions("",false)
+    assert five.len()==5 && five[0].url=="https://list.test/17" && five[4].url=="https://list.test/13"
+    assert s.suggestions("list.test",false).len()==15
+    s.change(Action{op:"recents",value:10})
+    s.change(Action{op:"suggestions",value:30})
+    assert s.suggestions("",false).len()==10 && s.suggestions("list.test",false).len()==17
+    s.change(Action{op:"recents",value:0})
+    assert s.suggestions("",false).is_empty()
+    assert first_row(4,15,0)==0 && first_row(5,15,0)==1
+    assert first_row(14,15,1)==10 && first_row(0,15,10)==0
+}
+
+test "tabs scope and site keywords use the active profile and escape the query as one value" {
+    let s=State{}
+    s.change(Action{op:"open",text:"https://list.test/1"})
+    s.change(Action{op:"keyword",text:"docs",arg:"https://help.test/find?q=%s"})
+    let matches=s.suggestions("A+B 🍇",false,"docs")
+    assert matches.len()==1 && matches[0].kind=="site"
+    assert matches[0].url=="https://help.test/find?q=A%2BB%20%F0%9F%8D%87"
+    assert s.suggestions("",false,"%").len()==1
+    s.change(Action{op:"newSpace"})
+    assert s.suggestions("private",false,"docs").is_empty()
+    assert s.suggestions("list",false,"%").is_empty()
+}

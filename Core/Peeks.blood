@@ -1,0 +1,31 @@
+namespace barc
+
+// Every window owns a small set of per-tab Peeks. A hidden source is
+// resumable only in its original profile. Archiving it drops the preview.
+@export("barc_peek_presence")
+pub fn peek_presence(exists:bool,same_profile:bool,shown:bool)->u32 {
+    if !exists || !same_profile {return 0}
+    if shown {2} else {1}
+}
+
+@export("barc_peek_swipe")
+pub fn peek_swipe(travel:f64,velocity:f64)->bool {
+    if velocity > 50.0 {return travel>=75.0}
+    velocity>=-50.0 && travel>=152.0
+}
+
+test "Peek lifetime follows the tab and profile" {
+    assert peek_presence(true,true,true)==2
+    assert peek_presence(true,true,false)==1
+    assert peek_presence(false,true,true)==0
+    assert peek_presence(true,false,false)==0
+}
+test "short Peeks spring back while sustained or deliberate gestures close" {
+    assert !peek_swipe(74.0,999.0)
+    assert !peek_swipe(151.0,49.0)
+    assert !peek_swipe(-181.0,-300.0)
+    assert !peek_swipe(75.0,50.0)
+    assert !peek_swipe(190.0,-100.0)
+    assert peek_swipe(75.0,51.0)
+    assert peek_swipe(152.0,0.0)
+}

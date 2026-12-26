@@ -1,0 +1,10 @@
+--- a/pkg/engine/package.blood
++++ b/pkg/engine/package.blood
+@@ -10,6 +10,7 @@
+         Dep { name: "unorm" }
+         Dep { name: "webcrypto" }
+         Dep { name: "webgl" }
++        Dep { name: "barcdsp" }
+         Dep { name: "brotli", source: .Blood }
+         Dep { name: "image", source: .Blood }
+     ]

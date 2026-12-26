@@ -1,0 +1,103 @@
+namespace barc
+
+// CDP modifier bits are shared with the native event bridge. Surfaces are
+// a regular pane (0), a Peek (1) and a Little Window (2). Keep the same
+// decision for hover text and click, including when individual switches are off.
+// Result: 0 page, 1 Peek, 2 split, 3 background, 4 foreground, 5 little,
+// 6 window, 7 same Little Window even when a link requests a new context.
+@export("barc_link_intent")
+pub fn link_intent(keys:u32, surface:u32, shift_peek:bool, little:bool, group_shift:bool) -> u32 {
+    if (keys & 2)!=0 || keys>15 || surface>2 {return 0}
+    if keys==5 && little {return 5}
+    if keys==8 || keys==9 {
+        if surface!=0 {return 6}
+        if keys==9 && group_shift {return 3}
+        return if shift_peek {1} else {6}
+    }
+    if surface==2 && keys!=0 {return 7}
+    match keys {
+        1|5|13=>2
+        4=>3
+        12=>4
+        _=>0
+    }
+}
+
+fn tracking(name:str, reddit:bool) -> bool {
+    let k=name.ascii_lower_str()
+    if k.starts_with("utm_") || k.starts_with("gad_") || k.starts_with("hsa_") ||
+       k.starts_with("matomo_") || k.starts_with("mtm_") || k.starts_with("piwik_") ||
+       k.starts_with("pk_") {return true}
+    match k {
+        "share_id" => reddit
+        "fbclid"|"ttclid"|"twclid"|"gclid"|"gclsrc"|"dclid"|"wbraid"|"gbraid"|"yclid"|
+        "msclkid"|"li_fat_id"|"mc_eid"|"mc_cid"|"igshid"|"igsh"|"_hsenc"|"_hsmi"|
+        "__hssc"|"__hsfp"|"__hstc"|"hsctatracking"|"mkt_tok"|"oly_enc_id"|"oly_anon_id"|
+        "vero_id"|"vero_conv"|"_ga"|"_gl"|"s_cid"|"wickedid"|"rb_clickid"|"ref_url"|
+        "ref_src"|"srsltid"|"_bta_c"|"_bta_tid"|"_ke"|"_openstat"|"ef_id"|"epik"|
+        "gdfms"|"gdffi"|"gdftrk"|"mkwid"|"pcrid"|"s_kwcid"|"sb_referer_host"|
+        "soc_src"|"soc_trk"|"cm_mmc"=>true
+        _=>false
+    }
+}
+
+// Work directly on UTF-8 delimited by ASCII punctuation. Re-encoding a
+// retained item could change a literal plus, an escaped slash or a signature.
+fn clean_link(url:str,reddit:bool)->str {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {return url.clone()}
+    let start=url.len()
+    let end=url.len()
+    for i in 0..url.len() {
+        if url.byte(i)==35 {end=i;break}
+        if url.byte(i)==63 && start==url.len() {start=i}
+    }
+    if start>=end {return url.clone()}
+    let base=url[0..start].clone()
+    let any=false
+    let head=start+1
+    for i in head..end+1 {
+        if i!=end && url.byte(i)!=38 {continue}
+        let sep=i
+        for j in head..i {if url.byte(j)==61 {sep=j;break}}
+        if !tracking(url[head..sep],reddit) {
+            base.push(if any {"&"} else {"?"})
+            base.push(url[head..i])
+            any=true
+        }
+        head=i+1
+    }
+    base.push(url[end..])
+    base
+}
+
+@export("barc_clean_link")
+pub fn copy_link(input:[u8],reddit:bool,mut output:[u8])->u64 {
+    let url=std.text.from_utf8_slice(input) ?? return 0
+    answer(clean_link(url,reddit),mut output)
+}
+
+test "modifier outcomes follow their originating surface" {
+    let tab:Vec<u32>=[0,2,0,0,3,5,0,0,1,1,0,0,4,2,0,0]
+    let preview:Vec<u32>=[0,2,0,0,3,5,0,0,6,6,0,0,4,2,0,0]
+    let little:Vec<u32>=[0,7,0,0,7,5,0,0,6,6,0,0,7,7,0,0]
+    for i in 0..16u64 {
+        assert link_intent(i.to_u32(),0,true,true,false)==tab[i]
+        assert link_intent(i.to_u32(),1,true,true,false)==preview[i]
+        assert link_intent(i.to_u32(),2,true,true,false)==little[i]
+    }
+    assert link_intent(8,0,false,false,false)==6
+    assert link_intent(9,0,true,true,true)==3
+    assert link_intent(5,0,true,false,false)==2
+    assert link_intent(5,2,true,false,false)==7
+}
+
+test "remove tracking without normalizing the remaining bytes" {
+    assert clean_link("https://example.com/🌱?utm_source=s&a=%2f+b&b=b%26c&X=é&GCLID=x#hash?pk_a=1",false)==
+      "https://example.com/🌱?a=%2f+b&b=b%26c&X=é#hash?pk_a=1"
+    assert clean_link("https://a/#?utm_source=1",false)=="https://a/#?utm_source=1"
+    assert clean_link("https://a/?share_id=1",false)=="https://a/?share_id=1"
+    assert clean_link("https://reddit.com/?share_id=1#f",true)=="https://reddit.com/#f"
+    assert clean_link("https://a/?utm_a=123&fbclid=1",false)=="https://a/"
+    assert clean_link("http://a/?a=x&&b&",false)=="http://a/?a=x&&b&"
+    assert clean_link("mailto:hi@a.com?gclid=1",false)=="mailto:hi@a.com?gclid=1"
+}

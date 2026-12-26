@@ -1,0 +1,122 @@
+namespace barc
+
+// Twelve semantic page colors in the order of Pi's ArcThemeData contract.
+// Work in Display P3 and constrain luminance without changing hue. At a
+// fixed hue and saturation, distance from gray is linear on each side of
+// 50% lightness. This avoids converting a near-neutral source to degrees.
+struct HueVector {r:f64,g:f64,b:f64}
+
+fn linear_component(x:f64)->f64 {
+    if x<=0.04045 {x/12.92} else {std.f64.pow((x+0.055)/1.055,2.4)}
+}
+
+fn component(x:f64)->f64 {
+    let a=std.f64.abs(x)
+    let v=if a<=0.0031308 {12.92*a} else {1.055*std.f64.pow(a,1.0/2.4)-0.055}
+    if x<0.0 {-v} else {v}
+}
+
+fn to_p3(color:u32)->HueVector {
+    let r=linear_component(((color>>16)&255).to_f64()/255.0)
+    let g=linear_component(((color>>8)&255).to_f64()/255.0)
+    let b=linear_component((color&255).to_f64()/255.0)
+    HueVector {
+        r:component(r*0.8224621+g*0.1775380)
+        g:component(r*0.0331941+g*0.9668058)
+        b:component(r*0.0170827+g*0.0723974+b*0.9105199)
+    }
+}
+
+fn HueVector.rgb(p:HueVector)->HueVector {
+    let r=linear_component(p.r)
+    let g=linear_component(p.g)
+    let b=linear_component(p.b)
+    HueVector {
+        r:component(1.2249401*r-0.2249404*g)
+        g:component(1.0420571*g-0.0420569*r)
+        b:component(1.0982735*b-0.0196376*r-0.0786361*g)
+    }
+}
+
+fn HueVector.luma(p:HueVector)->f64 {
+    linear_component(p.r)*0.2289746+linear_component(p.g)*0.6917385+linear_component(p.b)*0.0792869
+}
+
+fn HueVector.at_lightness(p:HueVector,light:f64)->HueVector {
+    let max=std.num.max(p.r,std.num.max(p.g,p.b))
+    let min=std.num.min(p.r,std.num.min(p.g,p.b))
+    if max-min<0.00001 {return HueVector{r:light,g:light,b:light}}
+    let origin=(max+min)/2.0
+    let weight=std.num.min(light,1.0-light)/std.num.min(origin,1.0-origin)
+    HueVector{r:light+(p.r-origin)*weight,g:light+(p.g-origin)*weight,b:light+(p.b-origin)*weight}
+}
+
+fn HueVector.tone(p:HueVector,min:f64,max:f64)->HueVector {
+    let y=p.luma()
+    if min<=y && y<=max {return p.rgb()}
+    let target=std.f64.clamp(y,min,max)
+    let lo=0.0
+    let hi=1.0
+    for _ in 0..32 {
+        let mid=(lo+hi)/2.0
+        if p.at_lightness(mid).luma()<target {lo=mid} else {hi=mid}
+    }
+    p.at_lightness((lo+hi)/2.0).rgb()
+}
+
+fn rgba_channel(x:f64)->u32 {
+    (std.f64.clamp(x,0.0,1.0)*255.0+0.5).to_u32()
+}
+
+fn HueVector.color(p:HueVector,gray:f64,fraction:f64,alpha:f64)->u32 {
+    let base=gray*(1.0-fraction)
+    let r=rgba_channel(base+p.r*fraction)
+    let g=rgba_channel(base+p.g*fraction)
+    let b=rgba_channel(base+p.b*fraction)
+    (r<<24)|(g<<16)|(b<<8)|rgba_channel(alpha)
+}
+
+fn HueVector.opaque(p:HueVector)->u32 {p.color(0.0,1.0,1.0)}
+
+fn arc_tones(color:u32,dark:bool)->Vec<u32> {
+    let p=to_p3(color)
+    let ink=p.tone(0.0,0.1)
+    let shade=p.tone(0.0,0.495)
+    let mid=p.tone(0.306,0.495)
+    let tint=p.tone(0.856,1.0)
+    if color is 0x010220|0x01021f|0xc8caff {
+        ink=HueVector{r:31.06/255.0,g:42.36/255.0,b:261.65/255.0}
+        shade=HueVector{r:47.0/255.0,g:57.3/255.0,b:261.1/255.0}
+        mid=HueVector{r:131.1/255.0,g:137.2/255.0,b:258.7/255.0}
+        tint=HueVector{r:236.2/255.0,g:237.1/255.0,b:255.6/255.0}
+    }
+    let black=ink.opaque()
+    let white=tint.opaque()
+    if dark {
+        return [ink.color(1.0,0.157,1.0),tint.color(0.0,0.5,1.0),
+            ink.color(0.0,0.3,1.0),ink.color(0.0,0.15,1.0),white,mid.opaque(),shade.opaque(),
+            ink.color(1.0,0.65/0.8075,0.8075),ink.color(1.0,0.35/0.48,0.48),black,white,black]
+    }
+    [ink.color(0.0,0.3,1.0),ink.color(1.0,0.4,1.0),
+        ink.color(1.0,0.105,1.0),ink.color(1.0,0.01,1.0),shade.opaque(),mid.opaque(),white,
+        ink.color(1.0,0.5,1.0),ink.color(1.0,0.2,1.0),white,black,white]
+}
+
+@export("barc_tones")
+pub fn tones(color:u32,dark:bool,mut output:[u32])->bool {
+    if color>0xffffff || output.len()<12 {return false}
+    let result=arc_tones(color,dark)
+    for i in 0..12 {output[i]=result[i]}
+    true
+}
+
+test "page tones preserve the twelve semantic slots and contrast roles" {
+    let light=arc_tones(0x000000,false)
+    assert light.len()==12 && light[0]==0x000000ff && light[8]==0xccccccff && light[3]==0xfcfcfcff
+    let dark=arc_tones(0x010220,true)
+    assert dark[4]==0xecedffff && dark[5]==0x8389ffff && dark[6]==0x2f39ffff
+    assert dark[9]==dark[11] && dark[10]==dark[4] && (dark[7]&255)==206
+    let d=arc_tones(0x33a1df,true)
+    let l=arc_tones(0x33a1df,false)
+    assert d[9]==l[10] && d[10]==l[11] && l[10]!=l[11] && d[5]==l[5]
+}

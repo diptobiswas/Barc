@@ -1,0 +1,13 @@
+--- a/pkg/app/decode_images.blood
++++ b/pkg/app/decode_images.blood
+@@ -36,8 +36,9 @@
+     }
+     page.host.prepare_pictures(clip)
+     web.paint_selection(mut page.host)
++    let tint=web.barc_tint(page.host)
+     let out = paint.render_jobs(mut page.host.paint_cache,page.host.view.tree,page.host.doc,page.host.view.styles,
+-        mut page.host.db,page.host.pictures,web.screen_paint(clip,scale,backdrop,page.host.o.print,page.host.o.lcd_text),true,{ images,jobs,mut ready =>
++        mut page.host.db,page.host.pictures,web.screen_paint(clip,scale,backdrop,page.host.o.print,page.host.o.lcd_text,tint),true,{ images,jobs,mut ready =>
+             schedule_images(images,jobs,mut ready)
+         })
+     page.host.clock.mark("paint")

@@ -1,0 +1,10 @@
+--- a/pkg/engine/web/page_render.blood
++++ b/pkg/engine/web/page_render.blood
+@@ -759,6 +759,7 @@
+ /// A range never crosses document boundaries, even during frame painting.
+ pub fn paint_selection(mut h: Host) {
+     h.paint_cache.selection.clear()
++    h.paint_cache.field=barc_field(h)
+     let handle = h.dom.selection.range
+     let selected = h.view.selected_range
+     if handle.is_some() && handle.ix < h.slots.abstract_range.at.len() { selected = .Some(h.slots.abstract_range.at[handle.ix]) }

@@ -1,0 +1,14 @@
+--- a/pkg/engine/web/css_sheets.blood
++++ b/pkg/engine/web/css_sheets.blood
+@@ -186,6 +186,11 @@
+                 out.push(move scoped)
+             }
+         }
++    }
++    // Embedder colors participate only in this window's cascade. Neither
++    // the DOM nor the document's adopted CSSOM list owns the sheet.
++    if h.tools.barc_style.get_view(h.window_of(h.at)) is .Some(theme) {
++        out.push(css.parse_sheet(theme, h.doc.url))
+     }
+ }
+ priv fn push_sheet(h: Host, ix: u32, mut out: Vec<u32>) {

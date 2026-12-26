@@ -1,0 +1,47 @@
+--- a/pkg/fonts/shape.blood
++++ b/pkg/fonts/shape.blood
+@@ -121,7 +121,7 @@
+     while from < text.len() {
+         let (to, script) = script_run(text, from)
+         let p = plan_for(d, mut face, script, lang, o, opts)
+-        shape_run(d, face.font, face.plans[p], mut buf, text, from, to)
++        shape_run(d, face.font, face.plans[p], mut face.barc_widths, mut buf, text, from, to)
+         for i in 0..buf.items.len() {
+             let g = buf.items[i]
+             let q = buf.places[i]
+@@ -181,7 +181,7 @@
+ @cold
+ priv fn learn_pair(d: [u8], mut face: Face, mut buf: Buf, p: u64, a: u64, b: u64) -> i16 {
+     let t: [u8; 2] = [a.to_u8(), b.to_u8()]
+-    shape_run(d, face.font, face.plans[p], mut buf, t, 0, 2)
++    shape_run(d, face.font, face.plans[p], mut face.barc_widths, mut buf, t, 0, 2)
+     let v = PAIR_SLOW
+     let tab = face.plans[p].table
+     if buf.items.len() == 2 && buf.items[0].id == tab.glyph[a].to_u32() && buf.items[1].id == tab.glyph[b].to_u32() {
+@@ -226,7 +226,7 @@
+     let ids: Vec<u32> = []
+     for c in 0..128 {
+         let t: [u8; 1] = [c.to_u8()]
+-        shape_run(d, face.font, face.plans[p], mut buf, t, 0, 1)
++        shape_run(d, face.font, face.plans[p], mut face.barc_widths, mut buf, t, 0, 1)
+         let plain = buf.items.len() == 1 && buf.places[0].dx == 0.0 && buf.places[0].dy == 0.0 && buf.items[0].id < 0xFFFF
+         glyph.push(if plain { buf.items[0].id.to_u16() } else { SLOW_GLYPH })
+         adv.push(if plain { buf.places[0].adv } else { 0.0 })
+@@ -301,7 +301,7 @@
+ }
+ 
+ /// Shape one script run. The result is in `buf`, in font units and logical order.
+-priv fn shape_run(d: [u8], f: Font, p: Plan, mut buf: Buf, text: [u8], from: u64, to: u64) {
++priv fn shape_run(d: [u8], f: Font, p: Plan, mut widths: Vec<(u32,f32)>, mut buf: Buf, text: [u8], from: u64, to: u64) {
+     buf.items.clear()
+     buf.places.clear()
+     buf.serial = 0
+@@ -318,7 +318,7 @@
+     for g in mut buf.items { g.props = glyph_props(f, g.id, g.word) }
+     set_masks(p, mut buf)
+     substitute(d, f, p, mut buf)
+-    for g in buf.items { buf.places.push(Place { adv: units_advance(d, f, g.id) }) }
++    for g in buf.items { buf.places.push(Place { adv: barc_units(d, f, g.id, mut widths) }) }
+     fix_spaces(d, f, mut buf)
+     let early = p.shaper == .Use || p.shaper == .Myanmar
+     let late = p.shaper == .Default || p.shaper == .Arabic || p.shaper == .Hebrew || p.shaper == .Thai

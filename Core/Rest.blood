@@ -1,0 +1,117 @@
+namespace barc
+
+// The host provides visibility across every window in the profile, media
+// state and the last time a page was visible or audible. Never unload the
+// renderer of a visible tab or one that's still in use.
+@export("barc_rest")
+pub fn rest(hidden:u64, silent:u64, minutes:u64, pressure:u32,
+            visible:bool, busy:bool, recent:bool, keep:bool)->u32 {
+    if visible || busy || pressure>2 {return 0}
+    let age=if pressure>0 {300u64} else {std.num.min(minutes,480)*60}
+    if age==0 || hidden<=age || silent<=age {return 0}
+    if pressure==0 && ((minutes>=240 && recent) || keep) {return 0}
+    if keep {2} else {1}
+}
+
+@export("barc_rest_limit")
+pub fn rest_limit(pressure:u32, elapsed:u64, previous:u32)->u32 {
+    if pressure==2 && (previous==1 || elapsed>=30) {return 9}
+    if pressure==1 && elapsed>=90 {return 3}
+    if pressure==0 && elapsed>=30 {return 16}
+    0
+}
+
+test "tab rest is conservative about playing, recently heard, visible and protected pages" {
+    assert rest(901,901,15,0,false,false,true,false)==1
+    assert rest(900,950,15,0,false,false,true,false)==0
+    assert rest(15000,15000,240,0,false,false,true,false)==0
+    assert rest(15000,15000,240,0,false,false,false,false)==1
+    assert rest(15000,149,240,0,false,false,false,false)==0
+    assert rest(15000,15000,240,0,false,false,false,true)==0
+    assert rest(15000,15000,240,2,true,false,false,false)==0
+    assert rest(15000,15000,240,2,false,true,false,false)==0
+    assert rest(301,301,0,2,false,false,true,true)==2
+    assert rest(301,301,0,0,false,false,false,false)==0
+}
+
+test "low memory sweeps have distinct limits and a critical event escalates immediately" {
+    assert rest_limit(0,60,0)==16
+    assert rest_limit(0,1,0)==0
+    assert rest_limit(1,90,1)==3
+    assert rest_limit(1,89,2)==0
+    assert rest_limit(2,2,1)==9
+    assert rest_limit(2,29,2)==0
+    assert rest_limit(2,30,2)==9
+}
+
+test "archive does not remove a tab visible in a second window" {
+    let state=State{}
+    state.change(Action{op:"open",text:"https://test.invalid/saved",now:1})
+    let first=state.spaces[0].active
+    state.change(Action{op:"open",text:"https://test.invalid/expire",now:1})
+    let old=state.spaces[0].active
+    state.change(Action{op:"open",text:"https://test.invalid/current",now:1})
+    state.change(Action{op:"expire",now:86401,protected:[first]})
+    assert state.has(0,first) && !state.has(0,old)
+    state.change(Action{op:"keep",id:first,value:1})
+    assert state.tabs.any({t=>t.id==first && t.kept})
+    state.change(Action{op:"sleepMinutes",value:60})
+    state.change(Action{op:"sleepMinutes",value:1})
+    assert state.settings.sleepMinutes==60
+}
+
+@derive(std.Json)
+struct Lifetime {profile:u64, hours:u64}
+
+test "site exemptions can be removed and archive timing follows the profile" {
+    let s=State{}
+    s.change(Action{op:"open",text:"https://test.invalid/old",now:1})
+    let old=s.spaces[0].active
+    s.change(Action{op:"open",text:"https://test.invalid/current",now:1})
+    s.change(Action{op:"lifetime",value:4320})
+    s.change(Action{op:"expire",now:86401})
+    assert s.has(0,old)
+    s.change(Action{op:"lifetime",value:0})
+    s.change(Action{op:"expire",now:4321*3600})
+    assert s.has(0,old)
+    s.change(Action{op:"lifetime",arg:"reset"})
+    s.change(Action{op:"expire",now:86401})
+    assert !s.has(0,old)
+    s.change(Action{op:"keepSite",text:"test.invalid",value:1})
+    s.change(Action{op:"keepSite",text:"test.invalid",value:1})
+    assert s.settings.keepSites.len()==1
+    s.change(Action{op:"keepSite",text:"test.invalid",value:0})
+    assert s.settings.keepSites.is_empty()
+}
+
+fn State.lifetime(s:State,profile:u64)->u64 {
+    let inherited=s.archiveHours
+    for entry in s.settings.lifetimes {
+        if entry.profile==profile {return entry.hours}
+        if entry.profile==1 {inherited=entry.hours}
+    }
+    inherited
+}
+
+// Both the automatic sweep and its host preflight use the same strict
+// cutoff. A page exactly at the selected age stays until the next tick.
+@export("barc_archive_due")
+pub fn due_for_archive(hours:u64,now:u64,touched:u64)->bool {
+    archive_due(hours,now,touched)
+}
+fn archive_due(hours:u64,now:u64,touched:u64)->bool {
+    hours>0 && now>touched && (now-touched-1)/3600>=hours
+}
+
+test "archive cutoff is strict and unset profiles inherit the default" {
+    assert !archive_due(0,600000,1)
+    assert !archive_due(12,43201,1)
+    assert archive_due(12,43202,1)
+    assert !archive_due(12,900,2000)
+    let s=State{}
+    s.change(Action{op:"lifetime",value:168})
+    assert s.lifetime(3)==168
+    s.settings.lifetimes.push(Lifetime{profile:3,hours:0})
+    assert s.lifetime(3)==0
+    assert s.lifetime(1)==168
+}

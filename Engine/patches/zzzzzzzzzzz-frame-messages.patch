@@ -1,0 +1,19 @@
+--- a/pkg/app/cdp_runtime.blood
++++ b/pkg/app/cdp_runtime.blood
+@@ -305,8 +305,14 @@
+                 c.emit_in(c.frame_of_doc(doc), .Page, "Page.fileChooserOpened", "{\"frameId\":\"$fid\",\"mode\":\"${if many { "selectMultiple" } else { "selectSingle" }}\",\"backendNodeId\":${node_number(doc, node)}}")
+             }
+             .Binding { doc, world, name, payload } => {
+-                let ctx = world_by_key(mut c, c.frame_of_doc(doc), world)
+-                c.emit_in(c.frame_of_doc(doc), .Runtime, "Runtime.bindingCalled", "{\"name\":${q(name)},\"payload\":${q(payload)},\"executionContextId\":$ctx}")
++                // pagehide may have queued a last media message just before
++                // the child was removed. frame_of_doc's fallback of zero
++                // must not attribute a retired document to the parent.
++                let frame = c.frame_of_doc(doc)
++                if frame >= c.frames.len() || !c.frames[frame].live || c.frames[frame].doc != doc { continue }
++                let ctx = world_by_key(mut c, frame, world)
++                if ctx == 0 { continue }
++                c.emit_in(frame, .Runtime, "Runtime.bindingCalled", "{\"name\":${q(name)},\"payload\":${q(payload)},\"executionContextId\":$ctx}")
+             }
+         }
+     }

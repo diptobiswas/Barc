@@ -1,0 +1,5 @@
+Package {
+    name: "barc"
+    src: "Core"
+    ffi: Ffi { symbols: ["barc_*"] }
+}

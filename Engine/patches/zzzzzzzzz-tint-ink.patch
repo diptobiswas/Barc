@@ -1,0 +1,30 @@
+--- a/pkg/paint/text.blood
++++ b/pkg/paint/text.blood
+@@ -175,7 +175,8 @@
+ priv fn draw_run(mut p: Painter, mut db: fonts.FontDb, run: fonts.Run, x: f32, y: f32, color: base.Color) {
+     if color.a == 0 || run.size <= 0.0 || run.size > 20_000.0 { return }
+     let upright = p.m.b == 0.0 && p.m.c == 0.0 && p.m.a == p.m.d && p.m.a > 0.0
+-    let level = contrast_level(color)
++    let foreground = p.c.tint.ink(color)
++    let level = contrast_level(foreground)
+     let size = run.size * (if upright { p.m.a } else { scale_of(p.m) })
+     if !(size > 0.05) { return }
+     let style: u32 = (level << 2) | (if run.synth_bold { 32 } else { 0 }) | (if run.synth_italic { 64 } else { 0 })
+@@ -217,7 +218,7 @@
+             let top = iy.to_i64()+mask.y.to_i64()
+             if lcd.is_some() || p.c.canvas.direct_inside(left,top,mask.w/3,mask.h) {
+                 let clip = lcd ?? p.c.canvas.clip_bounds()
+-                draw_lcd(mut p.c.canvas,clip,mask,ix.to_i32(),iy,color)
++                draw_lcd(mut p.c.canvas,clip,mask,ix.to_i32(),iy,foreground)
+                 continue
+             }
+             // Only the glyphs touching a soft edge need grayscale. Never
+@@ -226,7 +227,7 @@
+             slot = p.cache.glyphs.index.lookup(key) ?? NONE
+             if slot == NONE { slot = add_glyph(mut p.cache.glyphs,mut db,key,run,size,sub,level) }
+         }
+-        p.c.canvas.draw_coverage(p.cache.glyphs.masks[slot],ix.to_i32(),iy,color)
++        p.c.canvas.draw_coverage(p.cache.glyphs.masks[slot],ix.to_i32(),iy,foreground)
+     }
+ }
+ 

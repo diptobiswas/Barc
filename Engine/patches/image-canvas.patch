@@ -1,0 +1,18 @@
+--- a/pkg/engine/web/canvas_images.blood
++++ b/pkg/engine/web/canvas_images.blood
+@@ -98,6 +98,7 @@
+ }
+ 
+ priv fn cv_pattern(mut c: Drawing, pat: CanvasPattern, path: raster.Path, rule: raster.FillRule, stroke: bool, strikes: Option<view CvStrikes>) {
++    c.barc_version += 1
+     let q = cv_sample(c.state)
+     let alpha = c.state.alpha.to_f32()
+     let n = cv_passes(c.state)
+@@ -166,6 +167,7 @@
+     }
+     if ImageBitmap_width(rt,bitmap) == 0 { fail cv_error(mut rt,"InvalidStateError") }
+     let b = std.mem.replace(mut rt.host.slots.image_bitmap.at[bitmap.ix], ImageBitmap {})
++    rt.host.slots.image_bitmap_rendering_context.at[this.ix].ctx.barc_version += 1
+     rt.host.slots.image_bitmap_rendering_context.at[this.ix].ctx.settings.color_space = b.space
+     rt.host.slots.image_bitmap_rendering_context.at[this.ix].ctx.tainted = b.tainted
+     rt.host.slots.image_bitmap_rendering_context.at[this.ix].ctx.surface = raster.Canvas.over(move b.bm)

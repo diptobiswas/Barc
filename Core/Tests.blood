@@ -1,0 +1,97 @@
+namespace barc
+test "address and search" {
+    assert address(" news.com/a ","") == "https://news.com/a"
+    assert address("localhost:4100","") == "http://localhost:4100"
+    assert address("火 & tea","DuckDuckGo") == "https://duckduckgo.com/?q=%E7%81%AB%20%26%20tea"
+    assert address("javascript:alert(1)","").starts_with("https://www.google.com/")
+}
+test "split promotion and archive" {
+    let s = apply(Action {op:"open",text:"a.com"})
+    s.change(Action {op:"split",text:"b.com"})
+    assert s.spaces[0].active == 3 && s.spaces[0].other == 2
+    s.change(Action {op:"choose",id:3})
+    assert s.spaces[0].other == 2
+    s.change(Action {op:"close",id:3})
+    assert s.spaces[0].active == 2 && s.spaces[0].other == 0
+    s.change(Action {op:"reopen"})
+    assert s.spaces[0].active == 3
+}
+test "favorites respect profiles" {
+    let s = apply(Action {op:"open",text:"a.com"})
+    s.change(Action {op:"rank",id:2,value:2})
+    s.change(Action {op:"newSpace",value:1})
+    assert s.has(1,2)
+    s.change(Action {op:"newSpace"})
+    assert !s.has(2,2)
+}
+test "resume serialized" {
+    let s = apply(std.json.decode<Action>(r#"{"op":"open","text":"test.com"}"#)?)
+    let ss = std.json.decode<State>(std.json.encode(s))?
+    assert ss.tabs[0].url == "https://test.com"
+}
+test "auto archive protects pins and active page" {
+    let s = apply(Action {op:"open",text:"a.com"})
+    s.change(Action {op:"rank",id:2,value:1})
+    s.change(Action {op:"open",text:"b.com"})
+    s.change(Action {op:"open",text:"c.com"})
+    s.change(Action {op:"expire",now:99999})
+    assert s.has(0,2) && !s.has(0,3) && s.has(0,4)
+}
+
+test "closing a pin returns home and promotes the other pane" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"rank",id:2,value:1})
+    s.change(Action{op:"navigate",id:2,text:"b.test"})
+    s.change(Action{op:"split",text:"c.test"})
+    s.change(Action{op:"shelve",id:2})
+    assert s.spaces[0].active==3 && s.spaces[0].other==0
+    assert s.tabs[0].url=="https://a.test" && s.has(0,2)
+    s.change(Action{op:"unload",id:3,value:2})
+    assert s.spaces[0].active==2 && s.has(0,3)
+}
+test "history, site CSS and reopen stay in profile" {
+    let s=apply(Action{op:"open",text:"a.test"})
+    s.change(Action{op:"loaded",id:2,text:"https://a.test"})
+    s.change(Action{op:"boost",text:"a.test",arg:"body{color:red}"})
+    s.change(Action{op:"close",id:2})
+    s.change(Action{op:"newSpace"})
+    s.change(Action{op:"clearHistory"})
+    s.change(Action{op:"boost",text:"a.test",arg:"body{color:blue}"})
+    s.change(Action{op:"reopen"})
+    assert s.visits.len()==1 && s.boosts.len()==2 && s.current==3 && s.spaces[1].active==0
+}
+
+
+test "quick actions match whole aliases in this profile only" {
+    let s=State{}
+    s.change(Action{op:"alias",text:"GH",arg:"https://example.com/repo"})
+    assert s.suggestions("gh",false)[0].url=="https://example.com/repo"
+    assert s.suggestions("gh ",false).is_empty()
+    s.change(Action{op:"newSpace"})
+    assert s.suggestions("gh",false).is_empty()
+    s.change(Action{op:"space",id:1})
+    s.change(Action{op:"alias",text:"gh"})
+    assert s.rules.is_empty()
+}
+
+test "successive closes within a second reopen in actual reverse order" {
+    let s=apply(Action{op:"open",text:"one.test"})
+    s.change(Action{op:"open",text:"two.test"})
+    s.change(Action{op:"close",id:3,now:12})
+    s.change(Action{op:"close",id:2,now:12})
+    s.change(Action{op:"reopen",now:13})
+    assert s.spaces[0].active==2 && s.tabs.any({t=>t.id==3 && t.archived==12})
+    s.change(Action{op:"reopen",now:14})
+    assert s.spaces[0].active==3
+}
+
+test "today ordering and new tab button preferences are independent" {
+    let s=apply(Action{op:"open",text:"first.test"})
+    s.change(Action{op:"open",text:"second.test"})
+    s.change(Action{op:"flag",text:"buttonTop",value:0})
+    s.change(Action{op:"background",text:"third.test"})
+    assert s.tabs[0].id==4 && s.tabs[1].id==3 && s.tabs[2].id==2
+    s.change(Action{op:"flag",text:"newTabsTop",value:0})
+    s.change(Action{op:"open",text:"fourth.test"})
+    assert s.tabs[3].id==5 && s.spaces[0].active==5
+}

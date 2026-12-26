@@ -1,0 +1,33 @@
+namespace barc
+
+// Called on visibility and player transitions only. A previously earned card
+// survives a pause offscreen. A return to the page clears that entitlement.
+// 0 = no player, 1 = sidebar, 2 = new floating video, 3 = existing floating video.
+@export("barc_playback")
+pub fn presentation(shown:bool, playing:bool, audible:bool, video:bool, session:bool,
+                    card:bool, floating:bool, just_left:bool, automatic:bool,
+                    changed_space:bool, across_spaces:bool) -> u32 {
+    if shown { return 0 }
+    if floating { return 3 }
+    if just_left && automatic && playing && video && audible &&
+        (!changed_space || across_spaces) { return 2 }
+    if card || (playing && session) { return 1 }
+    0
+}
+
+test "playback moves a sounding movie out and back on a tab switch" {
+    assert presentation(false,true,true,true,true,false,false,true,true,false,false)==2
+    assert presentation(false,true,true,true,true,false,true,false,true,false,false)==3
+    assert presentation(true,true,true,true,true,true,true,false,true,false,false)==0
+    assert presentation(false,true,false,true,true,false,false,true,true,false,false)==1
+    assert presentation(false,true,true,true,true,false,false,true,true,true,false)==1
+    assert presentation(false,true,true,true,true,false,false,true,true,true,true)==2
+}
+
+test "a notification or a tab left paused does not earn a card" {
+    assert presentation(false,true,true,false,false,false,false,true,true,false,false)==0
+    assert presentation(false,false,true,true,true,false,false,true,true,false,false)==0
+    assert presentation(false,false,true,true,true,true,false,false,true,false,false)==1
+    assert presentation(false,true,true,false,true,false,false,false,true,false,false)==1
+    assert presentation(true,false,true,false,true,true,false,false,true,false,false)==0
+}

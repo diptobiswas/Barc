@@ -1,0 +1,47 @@
+namespace web
+
+// Recreate only top-level URL visits around the document the user just
+// reopened. Other entries have no live document, script state, cookies,
+// upload bodies or cache handles. Traversal goes through normal navigation.
+pub fn Host.barc_history(mut h:Host, window:u32, urls:Vec<str>, titles:Vec<str>, at:u64)->bool {
+    if at>=urls.len() || urls.len()>50 || urls.len()!=titles.len() {return false}
+    for i in 0..urls.len() {
+        let address=urls[i]
+        if address.len()>16384 || titles[i].len()>4096 || address.contains("\0") {return false}
+        if !address.starts_with("https://") && !address.starts_with("http://") {return false}
+        let .Ok(u)=try std.url.parse(address) else {return false}
+        if u.host=="" || u.username()!="" || u.password()!="" {return false}
+    }
+    let .Some(old)=h.journals.lookup(window) else {return false}
+    let .Some(showing)=old.entry(window,old.at) else {return false}
+    if showing.url!=urls[at] {return false}
+    // An already navigated page owns its journal. Keep live child-frame
+    // entries but never replace an independent main-frame navigation.
+    for step in old.steps {
+        if step.context==window && step.url!=showing.url && step.url!="about:blank" {return false}
+    }
+    let next=Journal{}
+    for entry in old.first {
+        if entry.context!=window {
+            if old.entry(entry.context,old.at) is .Some(active) {next.first.push(active.to_owned())}
+        }
+    }
+    for i in 0..urls.len() {
+        let step=if i==at {showing.to_owned()} else {
+            Showing{context:window,doc:NO_SLOT,url:urls[i].clone(),title:titles[i].clone()}
+        }
+        if i==0 {next.first.push(move step)} else {next.steps.push(move step)}
+    }
+    next.at=at
+    next.previous=at
+    h.journals.insert(window,move next)
+    true
+}
+
+pub fn Host.barc_client_navigation(mut h:Host,doc:u32,main:bool) {
+    if main && h.at==doc && h.doc.url=="about:blank" && journal_length(h)==1 {
+        h.view.arrival=.Replace
+        return
+    }
+    h.view_at(doc) { v => v.arrival=.Auto }
+}

@@ -1,0 +1,9 @@
+--- a/pkg/engine/web/inspect.blood
++++ b/pkg/engine/web/inspect.blood
+@@ -532,5 +532,6 @@
+ /// Make `globalThis[name]` report its calls. The heap must have been made with tools on.
+ pub fn tools_bind(mut rt: js.Runtime, name: str) {
++    if name == "__barcNative" {barc_install_audio(mut rt)}
+     let m = rt.add_mod(js.NativeMod { f: tool_call })
+     let n = rt.str(name)
+     let f = rt.new_native_with(m, TOOL_BINDING, name, 1, [n])

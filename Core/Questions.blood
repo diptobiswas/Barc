@@ -1,0 +1,39 @@
+namespace barc
+
+// The command bar must decide before computing history, search or URL
+// suggestions. Return only the matched prefix length. Drafts stay outside
+// the persisted workspace.
+@export("barc_question")
+pub fn question(input:[u8])->u32 {
+    let raw=std.text.from_utf8_slice(input) ?? return 0
+    let query=raw.ascii_lower_str()
+    for name in ["ask pi","ask barc"] {
+        if query==name || (query.starts_with(name) && query.byte(name.len()) is 9|10|13|32) {
+            return name.len().to_u32()
+        }
+    }
+    0
+}
+
+@export("barc_model")
+pub fn valid_model(input:[u8])->bool {
+    if input.len()==0 || input.len()>128 || input[0]==46 {return false}
+    for c in input {
+        if !(c>=48 && c<=57) && !(c>=65 && c<=90) && !(c>=97 && c<=122) && !(c is 45|46|95) {return false}
+    }
+    true
+}
+
+test "Ask drafts never leak into the normal suggestion path" {
+    assert question(std.bytes.of_str("Ask Pi dry run").view_of())==6
+    assert question(std.bytes.of_str("ASK BARC").view_of())==8
+    assert question(std.bytes.of_str("ask barc\nHello").view_of())==8
+    assert question(std.bytes.of_str("ask piper").view_of())==0
+    assert question(std.bytes.of_str("ask barcelona").view_of())==0
+}
+test "a cloud model name cannot alter the request path" {
+    assert valid_model(std.bytes.of_str("model-2.1_preview").view_of())
+    for invalid in ["","../model","api/test",".invalid","model?x=1","model#","model\n"] {
+        assert !valid_model(std.bytes.of_str(invalid).view_of())
+    }
+}

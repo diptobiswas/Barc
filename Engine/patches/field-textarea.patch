@@ -1,0 +1,33 @@
+--- a/pkg/paint/fields.blood
++++ b/pkg/paint/fields.blood
+@@ -38,7 +38,7 @@
+     ends
+ }
+ 
+-priv fn draw_editor(mut p: Painter, mut db: fonts.FontDb, ts: css.TextStyle, text: str, area: base.Rect, color: base.Color, wrap: bool) {
++priv fn draw_editor(mut p: Painter, mut db: fonts.FontDb, ts: css.TextStyle, text: str, area: base.Rect, color: base.Color, wrap: bool, mark:FieldRange) {
+     let m = primary_metrics(mut db,ts)
+     let normal = m.ascent.round() + m.descent.round() + m.line_gap.round()
+     let height = max2(1.0, match ts.line_height {
+@@ -46,16 +46,19 @@
+     })
+     let baseline = m.ascent.round() + ((height-normal)*0.5).floor()
+     let top = area.y
+-    for line in text.lines() {
++    let offset:u64=0
++    for line in text.split("\n") {
+         let run = shape_line(mut db,ts,line)
+         let ends: Vec<u64> = if wrap { editor_rows(line, run, area.w) } else { [line.len()] }
+         let start: u64 = 0
+         for end in ends {
+             if top >= area.bottom() { return }
+-            paint_label(mut p,mut db,ts,line[start..end],area,top+baseline,color,false)
++            let here=if mark.start==mark.end && offset+end==mark.start && end<line.len() {FieldRange {}} else {mark}
++            paint_label(mut p,mut db,ts,line[start..end],area,top+baseline,color,false,here,offset+start,false)
+             top += height
+             start = end
+         }
++        offset+=line.len()+1
+     }
+ }
+ 

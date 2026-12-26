@@ -1,0 +1,83 @@
+namespace barc
+
+// Keep native addresses out of web navigation. They are references to a
+// document owned by a profile. Neither the text nor images are URL data.
+fn note_address(address:str)->bool {
+    if address=="pinote:///library" {return true}
+    if address.len()!=46 || !address.starts_with("pinote:///") {return false}
+    for i in 10..46 {
+        let c=address.byte(i)
+        if i is 18|23|28|33 {
+            if c!=45 {return false}
+        } else if !((c>=48 && c<=57) || (c>=97 && c<=102)) {return false}
+    }
+    true
+}
+
+fn State.link_note(mut s:State,a:Action) {
+    if !note_address(a.text) || a.arg.is_empty() {return}
+    let profile=if a.value>0 {a.value} else {s.spaces[s.index(s.current)].profile}
+    for t in mut s.tabs {
+        if t.kind!="note" {continue}
+        if t.id==a.id && t.url=="" {
+            t.url=a.text.clone()
+            t.home=a.text.clone()
+            t.ownerProfile=profile
+            t.body=""
+        }
+        if t.url==a.text && t.ownerProfile==profile {t.title=a.arg.clone()}
+    }
+}
+
+fn mark_text(input:str,tool:u32)->str {
+    let words=if input.is_empty() {if tool==6 {"Link"} else {"Text"}} else {input.clone()}
+    match tool {
+        0=>"# $words"
+        1=>"**$words**"
+        2=>"*$words*"
+        3=>"`$words`"
+        4|5=>{
+            let result=""
+            let line=1u64
+            for part in words.split("\n") {
+                if line>1 {result.push("\n")}
+                if tool==4 {result.push("- ")} else {result.push("$line. ")}
+                result.push(part)
+                line+=1
+            }
+            result
+        }
+        6=>"[$words](https://example.com)"
+        _=>input.clone()
+    }
+}
+
+@export("barc_note_mark")
+pub fn note_mark(input:[u8],tool:u32,mut output:[u8])->u64 {
+    let text=std.text.from_utf8_slice(input) ?? return 0
+    answer(mark_text(text,tool),mut output)
+}
+
+test "Notes retain source across the seven Markdown tools" {
+    assert mark_text("x",0)=="# x" && mark_text("é",1)=="**é**"
+    assert mark_text("",2)=="*Text*" && mark_text("y",3)=="`y`"
+    assert mark_text("x\n\nz",4)=="- x\n- \n- z"
+    assert mark_text("x\ny",5)=="1. x\n2. y"
+    assert mark_text("",6)=="[Link](https://example.com)"
+}
+
+test "native Notes keep local references separate from page targets and sidebar bodies" {
+    let address="pinote:///a1234567-89ab-4def-8012-123456789abc"
+    assert note_address(address) && note_address("pinote:///library")
+    assert !note_address("pinote:///a1234567-89ab-4def-8012-123456789ab/") && !note_address("pinote://other/profile")
+    let s=apply(Action{op:"note",text:address.clone(),arg:"Draft"})
+    assert s.tabs.len()==1 && s.tabs[0].kind=="note" && s.tabs[0].ownerProfile==1
+    assert s.tabs[0].url==address && s.tabs[0].title=="Draft" && s.tabs[0].body==""
+    s.change(Action{op:"linkNote",id:s.tabs[0].id,text:address.clone(),arg:"Renamed"})
+    assert s.tabs[0].title=="Renamed"
+    s.change(Action{op:"splitNote",text:"pinote:///library",arg:"Notes"})
+    assert s.tabs.len()==2 && s.tabs.any({t=>t.url=="pinote:///library" && t.id==s.spaces[0].active})
+    assert s.groups.len()==1 && !s.groups[0].vertical
+    assert !is_url(address)
+    assert barc.address("PiNote:///library","DuckDuckGo")==""
+}

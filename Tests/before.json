@@ -1,0 +1,238 @@
+{
+  "light": {
+    "Pi": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 316,
+        "height": 1584,
+        "links": 24,
+        "clicks": 2,
+        "audio": "function",
+        "recorder": "function",
+        "rtc": "function",
+        "webgpu": true,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 481785257,
+      "page_ms": [
+        20.48,
+        19.6,
+        17.81,
+        19.88,
+        27.21,
+        17.82,
+        19.87,
+        19.99
+      ],
+      "rss_mib": [
+        889.95,
+        764.48,
+        887.77,
+        886.16,
+        888.92,
+        807.2,
+        893.55,
+        888.03
+      ],
+      "processes": [
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10
+      ],
+      "spawn_to_result_ms": [
+        925.61,
+        860.41,
+        973.39,
+        1345.31,
+        1459.14,
+        950.28,
+        897.81,
+        839.61
+      ]
+    },
+    "Barc": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 316,
+        "height": 1584,
+        "links": 24,
+        "clicks": 2,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 28105431,
+      "page_ms": [
+        204.29,
+        199.64,
+        192.37,
+        558.32,
+        1436.04,
+        1247.52,
+        189.35,
+        159.69
+      ],
+      "rss_mib": [
+        613.3,
+        606.81,
+        551.78,
+        277.55,
+        252.02,
+        248.09,
+        214.55,
+        611.84
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        456.75,
+        500.53,
+        452.13,
+        845.91,
+        1730.91,
+        1505.01,
+        447.66,
+        415.58
+      ]
+    }
+  },
+  "heavy": {
+    "Pi": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 46680,
+        "height": 143000,
+        "links": 500,
+        "clicks": 12,
+        "audio": "function",
+        "recorder": "function",
+        "rtc": "function",
+        "webgpu": true,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 481785257,
+      "page_ms": [
+        22.85,
+        17.23,
+        23.04,
+        25.58,
+        24.09,
+        24.11,
+        83.12,
+        23.33
+      ],
+      "rss_mib": [
+        896.22,
+        839.97,
+        793.73,
+        897.8,
+        895.83,
+        895.5,
+        874.89,
+        896.75
+      ],
+      "processes": [
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10
+      ],
+      "spawn_to_result_ms": [
+        930.91,
+        676.57,
+        878.6,
+        894.78,
+        908.37,
+        977.11,
+        1049.04,
+        887.44
+      ]
+    },
+    "Barc": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 46680,
+        "height": 143000,
+        "links": 500,
+        "clicks": 12,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 28105431,
+      "page_ms": [
+        172.7,
+        182.85,
+        192.1,
+        241.19,
+        169.28,
+        196.89,
+        216.09,
+        1488.72
+      ],
+      "rss_mib": [
+        243.56,
+        226.64,
+        284.45,
+        611.66,
+        432.88,
+        521.72,
+        698.84,
+        308.38
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        428.55,
+        452.36,
+        472.29,
+        518.92,
+        429.11,
+        459.93,
+        484.32,
+        1759.32
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+--- a/pkg/engine/web/user_input.blood
++++ b/pkg/engine/web/user_input.blood
+@@ -342,16 +342,24 @@
+ 
+ /// `raw`: what the key types comes on its own as `user_char`.
+ pub fn user_key_down(mut rt: js.Runtime, k: Key, raw: bool = false) {
++    let _ = barc_key_down(mut rt,k,raw)
++}
++
++/// Whether the page cancelled a press or closed one of its own layers.
++/// The embedding window can handle an unclaimed shortcut after dispatch.
++pub fn barc_key_down(mut rt:js.Runtime,k:Key,raw:bool=false)->bool {
++    let layers = rt.host.doc.top_layer.len()
+     let s = stroke(k)
+     if k.key != "Escape" { activate(mut rt.host) }
+     if k.code != "" {
+         if rt.host.events.input.keys.contains(k.code) { s.repeat = true } else { rt.host.events.input.keys.push(k.code.clone()) }
+     }
+     let target = key_node(rt.host)
+-    if !key_notify(mut rt, target, "keydown", s) { return }
++    if !key_notify(mut rt, target, "keydown", s) { return true }
+     let now = key_node(rt.host)
+-    if raw && (s.character != 0 || k.key == "Enter") { return }
++    if raw && (s.character != 0 || k.key == "Enter") { return false }
+     if s.character == 0 { key_default(mut rt, now, s) } else { user_char(mut rt, k) }
++    layers != rt.host.doc.top_layer.len()
+ }
+ 
+ /// The `char` step on its own.

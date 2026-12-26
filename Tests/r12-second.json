@@ -1,0 +1,278 @@
+{
+  "light": {
+    "Barc": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 316,
+        "height": 1584,
+        "links": 24,
+        "clicks": 2,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 47970990,
+      "page_ms": [
+        5.0,
+        5.16,
+        4.56,
+        5.07,
+        5.26,
+        5.28,
+        5.05,
+        5.25
+      ],
+      "rss_mib": [
+        181.5,
+        181.66,
+        182.42,
+        181.8,
+        182.23,
+        181.97,
+        181.89,
+        182.5
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        156.7,
+        156.27,
+        155.81,
+        151.66,
+        162.03,
+        160.05,
+        161.79,
+        159.13
+      ],
+      "first_frame_ms": [
+        210.96,
+        210.14,
+        210.28,
+        204.56,
+        219.01,
+        216.15,
+        218.3,
+        216.91
+      ]
+    },
+    "Before": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 316,
+        "height": 1584,
+        "links": 24,
+        "clicks": 2,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 47662008,
+      "page_ms": [
+        5.44,
+        5.08,
+        5.16,
+        5.36,
+        5.32,
+        5.76,
+        5.48,
+        5.36
+      ],
+      "rss_mib": [
+        181.47,
+        182.38,
+        181.48,
+        181.67,
+        181.66,
+        182.28,
+        182.5,
+        181.62
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        163.26,
+        154.42,
+        159.15,
+        145.78,
+        155.39,
+        152.01,
+        159.78,
+        159.6
+      ],
+      "first_frame_ms": [
+        217.81,
+        209.97,
+        214.51,
+        201.07,
+        210.11,
+        209.91,
+        216.5,
+        216.29
+      ]
+    }
+  },
+  "heavy": {
+    "Barc": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 46680,
+        "height": 143000,
+        "links": 500,
+        "clicks": 12,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 47970990,
+      "page_ms": [
+        15.0,
+        14.41,
+        15.32,
+        14.9,
+        15.52,
+        14.68,
+        15.03,
+        14.35
+      ],
+      "rss_mib": [
+        186.3,
+        186.06,
+        185.88,
+        187.28,
+        185.55,
+        187.52,
+        186.0,
+        186.78
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        173.51,
+        162.76,
+        166.32,
+        167.24,
+        172.77,
+        161.88,
+        164.87,
+        165.36
+      ],
+      "first_frame_ms": [
+        219.77,
+        209.78,
+        211.1,
+        213.68,
+        217.6,
+        207.69,
+        210.46,
+        211.48
+      ]
+    },
+    "Before": {
+      "page": {
+        "width": 960,
+        "heightCSS": 700,
+        "dpr": 2,
+        "total": 46680,
+        "height": 143000,
+        "links": 500,
+        "clicks": 12,
+        "audio": "undefined",
+        "recorder": "undefined",
+        "rtc": "undefined",
+        "webgpu": false,
+        "worker": "function",
+        "wasm": "object"
+      },
+      "bundle_bytes": 47662008,
+      "page_ms": [
+        17.59,
+        17.56,
+        17.86,
+        18.28,
+        17.56,
+        17.73,
+        17.25,
+        17.78
+      ],
+      "rss_mib": [
+        187.25,
+        186.94,
+        187.16,
+        186.67,
+        187.72,
+        187.0,
+        186.89,
+        186.56
+      ],
+      "processes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "spawn_to_result_ms": [
+        169.28,
+        168.94,
+        168.62,
+        169.05,
+        158.53,
+        166.65,
+        166.23,
+        166.5
+      ],
+      "first_frame_ms": [
+        212.03,
+        212.53,
+        212.64,
+        210.17,
+        201.14,
+        210.23,
+        209.3,
+        208.84
+      ]
+    }
+  }
+}

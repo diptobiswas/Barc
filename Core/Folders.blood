@@ -1,0 +1,248 @@
+namespace barc
+
+@derive(std.Json)
+struct Folder {
+    id:u64
+    space:u64
+    name:str
+    parent:u64=0
+    today:bool=false
+    symbol:str=""
+    liveURL:str=""
+    refreshed:u64=0
+}
+fn State.folder_index(s:State,id:u64)->u64 {
+    for k in 0..s.folders.len() {if s.folders[k].id==id {return k}}
+    s.folders.len()
+}
+fn State.inside(s:State,id:u64,root:u64)->bool {
+    if root==0 {return false}
+    let parent=id
+    for level in 0..64u64 {
+        if parent==root {return true}
+        if parent==0 {return false}
+        let i=s.folder_index(parent)
+        if i>=s.folders.len() {return false}
+        parent=s.folders[i].parent
+    }
+    false
+}
+fn State.folder_path(mut s:State,space:u64,path:Vec<str>,today:bool=false)->u64 {
+    let parent=0u64
+    for item in path {
+        let name=item.trim()
+        if name=="" {continue}
+        let found=0u64
+        for f in s.folders {
+            if f.space==space && f.parent==parent && f.today==today && f.name==name {found=f.id;break}
+        }
+        if found==0 {
+            found=s.next()
+            s.folders.push(Folder{id:found,space,parent,name,today})
+        }
+        parent=found
+    }
+    parent
+}
+fn State.adopt_folders(mut s:State) {
+    if s.folderVersion>0 {return}
+    for i in 0..s.tabs.len() {
+        if s.tabs[i].folderID!=0 || s.tabs[i].folder=="" {continue}
+        let path:Vec<str> = [s.tabs[i].folder.clone()]
+        let space=s.tabs[i].space
+        let id=s.folder_path(space,path,s.tabs[i].rank==0)
+        s.tabs[i].folderID=id
+    }
+    s.folderVersion=1
+}
+fn State.file_tab(mut s:State,id:u64,folder:u64) {
+    let k=s.folder_index(folder)
+    if folder!=0 && k>=s.folders.len() {return}
+    for t in mut s.tabs {
+        if t.id!=id || t.archived!=0 {continue}
+        if t.rank==0 && t.kind=="page" {t.home=t.url.clone()}
+        if folder!=0 {t.space=s.folders[k].space}
+        t.folderID=folder
+        t.folder=if folder==0 {""} else {s.folders[k].name.clone()}
+        if folder==0 {t.rank=if t.rank==0 {0} else {1}}
+        else {t.rank=if s.folders[k].today {0} else {1}}
+    }
+}
+fn State.folder_tree(s:State,id:u64)->Set<u64> {
+    let ids=Set<u64>.new()
+    let _=ids.insert(id)
+    for step in 0..64u64 {
+        let grew=false
+        for f in s.folders {
+            if ids.contains(f.parent) && ids.insert(f.id) {grew=true}
+        }
+        if !grew {break}
+    }
+    ids
+}
+fn State.copy_folder(mut s:State,id:u64) {
+    let at=s.folder_index(id)
+    if at>=s.folders.len() {return}
+    let ids=s.folder_tree(id)
+    let links=Map<u64,u64>.new()
+    let serial=s.serial
+    for f in s.folders {
+        if ids.contains(f.id) {serial+=1;links.insert(f.id,serial)}
+    }
+    let copy:Vec<Folder>=[]
+    for f in s.folders {
+        let next=links.get(f.id) ?? continue
+        let parent=links.get(f.parent) ?? f.parent
+        copy.push(Folder{id:next,space:f.space,name:f.name.clone(),parent,today:f.today,symbol:f.symbol.clone(),liveURL:f.liveURL.clone()})
+    }
+    let all:Vec<Folder>=[]
+    for k in 0..s.folders.len() {
+        all.push(s.folders[k].clone())
+        if k==at {for f in copy {all.push(f.clone())}}
+    }
+    s.folders=move all
+    let tabs=Map<u64,u64>.new()
+    let n=s.tabs.len()
+    for j in 0..n {
+        if s.tabs[j].archived!=0 {continue}
+        let x=links.get(s.tabs[j].folderID) ?? continue
+        let t=s.tabs[j].clone()
+        serial+=1
+        tabs.insert(t.id,serial)
+        t.id=serial
+        t.folderID=x
+        s.tabs.push(move t)
+    }
+    let count=s.groups.len()
+    for i in 0..count {
+        let g=s.groups[i].clone()
+        let allCopied=true
+        for slot in mut g.slots {
+            if (try tabs.get(slot.tab)).ok() is .Some(tab) {slot.tab=tab} else {allCopied=false}
+        }
+        if allCopied {
+            g.focus=tabs.get(g.focus) ?? g.slots[0].tab
+            s.groups.push(move g)
+        }
+    }
+    s.serial=serial
+}
+fn State.organize(mut s:State,a:Action) {
+    if a.op=="folderCards" {s.folderCards=a.value!=0;return}
+    if a.op=="showLoaded" {s.showLoaded=a.value!=0;return}
+    if a.op=="fileTab" {s.file_tab(a.id,a.value);return}
+    if a.op=="folder" {
+        let space=s.current
+        for t in s.tabs {if t.id==a.id {space=t.space;break}}
+        let path:Vec<str> = [a.text.clone()]
+        let id=s.folder_path(space,path)
+        s.file_tab(a.id,id)
+        return
+    }
+    let k=s.folder_index(a.id)
+    if a.op=="newFolder" {
+        if a.id>0 && k>=s.folders.len() {return}
+        let name=if a.text.trim()=="" {"New Folder"} else {a.text.trim()}
+        let id=s.next()
+        let space=if a.id==0 {s.current} else {s.folders[k].space}
+        let today=if a.id==0 {a.arg=="today"} else {s.folders[k].today}
+        s.folders.push(Folder{id,space,name,parent:a.id,today})
+        return
+    }
+    if k>=s.folders.len() {return}
+    match a.op {
+        "folderName"=>if a.text.trim()!="" {
+            s.folders[k].name=a.text.trim()
+            for t in mut s.tabs {if t.folderID==a.id {t.folder=s.folders[k].name.clone()}}
+        }
+        "folderSymbol"=>s.folders[k].symbol=a.text.clone()
+        "folderSource"=>if a.text=="" || is_url(a.text) {
+            s.folders[k].liveURL=a.text.clone()
+            s.folders[k].refreshed=0
+        }
+        "duplicateFolder"=>s.copy_folder(a.id)
+        "moveFolder"|"nestFolder"=>{
+            let to=s.folder_index(a.value)
+            if a.op=="moveFolder" && s.index(a.value)>=s.spaces.len() {return}
+            if a.op=="nestFolder" && a.value!=0 && (to>=s.folders.len() || s.inside(a.value,a.id)) {return}
+            let dest=if a.op=="moveFolder" {a.value} else if a.value==0 {s.folders[k].space} else {s.folders[to].space}
+            let ids=s.folder_tree(a.id)
+            s.folders[k].parent=if a.op=="moveFolder" {0} else {a.value}
+            let today=if a.op=="moveFolder" {s.folders[k].today}
+                else if a.value!=0 {s.folders[to].today}
+                else if a.arg=="" {s.folders[k].today} else {a.arg=="today"}
+            for f in mut s.folders {if ids.contains(f.id) {f.space=dest;f.today=today}}
+            let moved=Set<u64>.new()
+            for t in mut s.tabs {
+                if !ids.contains(t.folderID) {continue}
+                if t.rank==0 && !today && t.kind=="page" {t.home=t.url.clone()}
+                t.rank=if today {0} else {1}
+                t.space=dest
+                let _=moved.insert(t.id)
+            }
+            for j in 0..s.groups.len() {
+                let all=true
+                for slot in s.groups[j].slots {if !moved.contains(slot.tab) {all=false}}
+                if all {s.groups[j].space=dest}
+            }
+        }
+        "unfolder"=>{
+            let parent=s.folders[k].parent
+            let pi=s.folder_index(parent)
+            let label=if pi<s.folders.len() {s.folders[pi].name.clone()} else {""}
+            for f in mut s.folders {if f.parent==a.id {f.parent=parent}}
+            for t in mut s.tabs {if t.folderID==a.id {t.folderID=parent;t.folder=label.clone()}}
+            s.folders.retain {f=>f.id!=a.id}
+        }
+        _=>{}
+    }
+}
+
+test "moving and duplicating folders preserves the tree, contents and cycles are rejected" {
+    let s=apply(Action{op:"newFolder",text:"Parent"})
+    s.change(Action{op:"newFolder",id:2,text:"Child"})
+    s.change(Action{op:"open",text:"example.org"})
+    s.change(Action{op:"fileTab",id:4,value:3})
+    s.change(Action{op:"nestFolder",id:2,value:3})
+    assert s.folders[0].parent==0 && s.tabs[0].folderID==3
+    s.change(Action{op:"folderName",id:3,text:"Design"})
+    assert s.tabs[0].folder=="Design" && s.tabs[0].rank==1
+    s.change(Action{op:"duplicateFolder",id:2})
+    assert s.folders.len()==4 && s.tabs.len()==2 && s.tabs[1].folderID==6
+    assert s.inside(6,5) && !s.inside(6,2)
+    s.change(Action{op:"newSpace",text:"Other"})
+    s.change(Action{op:"moveFolder",id:2,value:8})
+    assert s.tabs[0].space==8 && s.tabs[1].space==1
+    s.change(Action{op:"unfolder",id:3})
+    assert s.tabs[0].folderID==2 && s.tabs[0].folder=="Parent"
+    s.change(Action{op:"unfolder",id:2})
+    assert s.tabs[0].folderID==0 && s.tabs[0].archived==0
+}
+
+test "old folder strings are adopted once and stable ids survive a label collision" {
+    let s=State{serial:2,tabs:[Tab{id:2,space:1,title:"Page",rank:1,folder:"Legacy"}]}
+    s.change(Action{op:"start"})
+    assert s.folders.len()==1 && s.tabs[0].folderID==3
+    s.change(Action{op:"newFolder",text:"Legacy"})
+    s.change(Action{op:"folderName",id:4,text:"New"})
+    assert s.folders.len()==2 && s.tabs[0].folder=="Legacy"
+}
+
+test "a Today folder can move between sections and inherit its parent section" {
+    let s=apply(Action{op:"newFolder",text:"Reading",arg:"today"})
+    s.change(Action{op:"newFolder",id:2,text:"Nested"})
+    s.change(Action{op:"open",text:"example.test"})
+    s.change(Action{op:"fileTab",id:4,value:3})
+    assert s.folders[0].today && s.folders[1].today && s.tabs[0].rank==0
+    s.change(Action{op:"navigate",id:4,text:"example.test/change"})
+    s.change(Action{op:"nestFolder",id:2,arg:"pinned"})
+    assert !s.folders[0].today && !s.folders[1].today
+    assert s.tabs[0].rank==1 && s.tabs[0].home==s.tabs[0].url
+    s.change(Action{op:"newFolder",text:"Loose",arg:"today"})
+    s.change(Action{op:"nestFolder",id:2,value:5})
+    assert s.folders[1].today && s.tabs[0].rank==0 && s.folders[0].parent==5
+    s.change(Action{op:"duplicateFolder",id:2})
+    assert s.folders[1].today && s.tabs.len()==2 && s.tabs[1].rank==0
+    s.change(Action{op:"fileTab",id:4,value:0})
+    assert s.tabs[0].folderID==0 && s.tabs[0].rank==0
+}

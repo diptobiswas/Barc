@@ -1,0 +1,16 @@
+--- a/pkg/app/cdp_nav.blood
++++ b/pkg/app/cdp_nav.blood
+@@ -17,8 +17,11 @@
+ /// Start going somewhere. The old document stays until the new one's response is here. Gives the
+ /// answer to `Page.navigate` when there is one already.
+ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: str, session: u32, cmd: i64) -> Option<str> fails { CdpError } {
+-    // A client's own navigation adds to the history, whatever a script had begun.
+-    if session != 0 { let doc = c.frames[frame].doc; p.host.view_at(doc) { v => v.arrival = .Auto } }
++    // The target's empty initial document must not count as a visit
++    // or consume the back-forward cache. Later blanks are real entries.
++    if session != 0 {
++        p.host.barc_client_navigation(c.frames[frame].doc,frame==0)
++    }
+     let u = std.url.parse(url) catch { std.Malformed { .. } => fail cdp_fail("Cannot navigate to invalid URL") }
+     let target = u.text.clone()
+     // Chrome's own address for it. The front tells clients that the page has crashed.

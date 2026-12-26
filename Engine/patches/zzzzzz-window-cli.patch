@@ -1,0 +1,10 @@
+--- a/pkg/app/cdp_cli.blood
++++ b/pkg/app/cdp_cli.blood
+@@ -52,6 +52,7 @@
+             "--shared" => c.private_clients = false
+             "--allow-private-networks" => private_networks = .Some(true)
+             "--process-per-page" => c.process_per_page = true
++            "--barc-popup-policy" => c.page.barc_windows=true
+             "--disable-back-forward-cache" => c.page.history_cache = false
+             "--enable-back-forward-cache" => c.page.history_cache = true
+             "--site-per-process" => c.page.frame_targets = true

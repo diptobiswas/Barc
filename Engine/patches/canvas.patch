@@ -1,0 +1,24 @@
+--- a/pkg/engine/web/canvas_context.blood
++++ b/pkg/engine/web/canvas_context.blood
+@@ -59,6 +59,7 @@
+ }
+ 
+ priv struct Drawing {
++    barc_version: u64 = 0
+     gl: Vec<GLDrawing> = []
+     tainted: bool = false
+     surface: raster.Canvas = raster.Canvas.new(0, 0)
+@@ -127,10 +128,13 @@
+ 
+ priv fn edit_cv(mut s: Slots, r: Ref, f: (mut Drawing) -> ()) {
+     if r.cls == CLS_IMAGE_BITMAP_RENDERING_CONTEXT {
++        s.image_bitmap_rendering_context.at[r.ix].ctx.barc_version += 1
+         f(mut s.image_bitmap_rendering_context.at[r.ix].ctx)
+     } else if r.cls == CLS_CANVAS_RENDERING_CONTEXT2_D {
++        s.canvas_rendering_context2_d.at[r.ix].ctx.barc_version += 1
+         f(mut s.canvas_rendering_context2_d.at[r.ix].ctx)
+     } else {
++        s.offscreen_canvas_rendering_context2_d.at[r.ix].ctx.barc_version += 1
+         f(mut s.offscreen_canvas_rendering_context2_d.at[r.ix].ctx)
+     }
+ }

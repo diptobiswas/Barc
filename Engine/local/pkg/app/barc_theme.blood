@@ -1,0 +1,19 @@
+namespace app
+
+/// The Mac builds the palette from integer colors and fixed property names.
+/// No imports, URL functions or script worlds are needed on navigation.
+priv fn barc_theme(mut p:web.Page,window:u32,v:std.json.Value) fails {CdpError} {
+    let css=j_str(v,"css")
+    if css.is_empty() {
+        let _=p.host.tools.barc_style.remove(window)
+    } else {
+        if css.len()>2048 || !css.starts_with(":root { --arc-") || !css.ends_with(" }") || css.contains("(") || css.contains("@") {
+            fail cdp_params("Invalid palette")
+        }
+        p.host.tools.barc_style.insert(window,css.clone())
+    }
+    for i in 0u32..p.host.documents() {
+        if p.host.window_of(i)!=window {continue}
+        p.host.view_at(i) { mut view => view.sheets_dirty=true }
+    }
+}

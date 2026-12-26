@@ -1,0 +1,10 @@
+--- a/pkg/app/cdp_screencast.blood
++++ b/pkg/app/cdp_screencast.blood
+@@ -90,6 +90,7 @@
+ }
+ 
+ priv fn cast_one(mut c: Cdp, mut p: web.Page, i: u64, marks: u64) needs { std.tasks.Tasks } {
++    if c.casts[i].barc {p.barc_prepare_surface()}
+     let (size, zoom) = p.host.shown_size()
+     let was = p.host.o.scale
+     let fit = zoom.to_f64()

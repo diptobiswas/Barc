@@ -1,0 +1,53 @@
+namespace paint
+
+// Apply the site's six sRGB coefficients to source colours as they are
+// painted. Raster images stay in their original colour space. Nothing is
+// written to the style tree, glyph cache, decoded images or canvas pixels.
+@derive(Copy)
+pub struct BarcTint {
+    pub active:bool=false
+    pub hue:f32=0.0
+    pub offset:f32=0.0
+    pub added:f32=0.0
+    pub kept:f32=0.0
+    pub low:f32=0.0
+    pub scale:f32=1.0
+}
+
+priv fn barc_channel(h:f32,m:f32,c:f32)->u8 {
+    let phase=h-std.f32.floor(h)
+    let k=clamp3(2.0-std.f32.abs(phase*6.0-3.0),0.0,1.0)
+    ((m+c*k)*255.0+0.5).to_u8()
+}
+
+pub fn BarcTint.ink(t:BarcTint,incoming:base.Color)->base.Color {
+    if !t.active || incoming.a==0 {return incoming}
+    let r=incoming.r.to_f32()
+    let g=incoming.g.to_f32()
+    let b=incoming.b.to_f32()
+    let high=max2(max2(r,g),b)
+    let low=min2(min2(r,g),b)
+    let sum=high+low
+    let l=sum/510.0
+    let original=if low==high {0.0} else {(high-low)/min2(sum,510.0-sum)}
+    let hue=t.hue+t.offset*(1.0-l)
+    let light=clamp3(t.low+t.scale*l,0.0,1.0)
+    let chroma=min2(light,1.0-light)*2.0*clamp3(t.added+t.kept*original,0.0,1.0)
+    let m=light-chroma*0.5
+    base.Color{r:barc_channel(hue+0.5,m,chroma),g:barc_channel(hue+1.0/6.0,m,chroma),b:barc_channel(hue-1.0/6.0,m,chroma),a:incoming.a}
+}
+
+pub fn BarcTint.stops(t:BarcTint,values:Vec<raster.Stop>)->Vec<raster.Stop> {
+    let out:Vec<raster.Stop>=[]
+    for value in values {out.push(raster.Stop{at:value.at,color:t.ink(value.color)})}
+    out
+}
+
+pub fn BarcTint.source(t:BarcTint,s:raster.Source)->raster.Source {
+    match s {
+        .Solid(v)=>.Solid(t.ink(v))
+        .Linear{from,to,stops,spread,straight}=>.Linear{from,to,stops:t.stops(stops),spread,straight}
+        .Radial{c0,r0,c1,r1,stops,spread,map,straight}=>.Radial{c0,r0,c1,r1,stops:t.stops(stops),spread,map,straight}
+        .Conic{center,angle,stops,spread,straight}=>.Conic{center,angle,stops:t.stops(stops),spread,straight}
+    }
+}

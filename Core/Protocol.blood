@@ -1,0 +1,115 @@
+namespace barc
+
+// Request vocabulary for the private Blood Browser pipe. Quotes, page input,
+// and scripts are data. No string provided by a page is a method name.
+@derive(std.Json)
+struct Request {
+    op: str
+    id: u64
+    session: str = ""
+    text: str = ""
+    arg: str = ""
+    x: i64 = 0
+    y: i64 = 0
+    dx: i64 = 0
+    dy: i64 = 0
+    mods: u64 = 0
+    count: u64 = 0
+    scale: f64 = 1.0
+    values: Vec<str> = []
+}
+
+fn packet(r: Request) -> str {
+    let t = std.json.encode(r.text)
+    let a = std.json.encode(r.arg)
+    let x = r.x
+    let y = r.y
+    let (method,params) = match r.op {
+        "create" => ("Target.createTarget", r#"{"url":"about:blank"}"#)
+        "attach" => ("Target.attachToTarget","{\"targetId\":$t,\"flatten\":true}")
+        "close" => ("Target.closeTarget","{\"targetId\":$t}")
+        "watch" => ("Target.setDiscoverTargets", r#"{"discover":true}"#)
+        "layout" => ("Page.getLayoutMetrics","{}")
+        "enable" => ("Page.enable","{}")
+        "frames" => ("Page.getFrameTree","{}")
+        "frameOwner" => ("DOM.getFrameOwner","{\"frameId\":$t}")
+        "frameBounds" => ("DOM.getBoxModel","{\"backendNodeId\":$x}")
+        "pageTheme" => ("Page.barcTheme","{\"css\":$t}")
+        "boosts" => ("Page.barcBoosts",boost_packet(r.values))
+        "popupHosts" => ("Page.barcPopupHosts","{\"hosts\":${std.json.encode(r.values)}}")
+        "initNow" => ("Page.addScriptToEvaluateOnNewDocument","{\"source\":$t,\"runImmediately\":true}")
+        "gesture" => ("Runtime.evaluate","{\"expression\":$t,\"returnByValue\":true,\"userGesture\":true}")
+        "content" => ("Page.setDocumentContent","{\"frameId\":$a,\"html\":$t}")
+        "captureWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.capture\"}")
+        "boostWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.zap\"}")
+        "readerWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.reader\"}")
+        "inspectWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.inspect\"}")
+        "monitor" => ("Network.enable","{}")
+        "quiet" => ("Network.disable","{}")
+        "editWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.edit\"}")
+        "selectionWorld" => ("Page.createIsolatedWorld","{\"frameId\":$t,\"worldName\":\"barc.selection\"}")
+        "requestFiles" => ("Page.setInterceptFileChooserDialog",r#"{"enabled":true}"#)
+        "files" => ("DOM.setFileInputFiles","{\"backendNodeId\":$x,\"files\":${std.json.encode(r.values)}}")
+        "block" => ("Network.setBlockedURLs","{\"urls\":${std.json.encode(r.values)}}")
+        "events" => ("Runtime.enable","{}")
+        "bridge" => ("Runtime.addBinding",r#"{"name":"__barcNative"}"#)
+        "signal" => ("Runtime.evaluate","{\"expression\":$t,\"contextId\":$x,\"returnByValue\":true}")
+        "stream" => ("Page.startScreencast","{\"format\":\"png\",\"maxFramesInFlight\":1,\"barcSurface\":true,\"barcAwaitLoad\":${r.count == 1},\"barcGeneration\":$x,\"barcResume\":$t,\"barcResumeImage\":${r.y == 1}}")
+        "ack" => ("Page.screencastFrameAck","{\"sessionId\":$x}")
+        "pause" => ("Page.stopScreencast","{\"barcRetain\":${x == 1}}")
+        "size" => ("Emulation.setDeviceMetricsOverride","{\"width\":$x,\"height\":$y,\"deviceScaleFactor\":${r.scale},\"mobile\":false}")
+        "go" => {
+            if !is_url(r.text) && r.text != "about:blank" { return "" }
+            ("Page.navigate","{\"url\":$t}")
+        }
+        "reload" => ("Page.reload","{\"ignoreCache\":${r.x == 1}}")
+        "stop" => ("Page.stopLoading","{}")
+        "history" => ("Page.getNavigationHistory","{}")
+        "restoreHistory" => ("Page.barcRestoreHistory","{\"position\":$x,\"entries\":${std.json.encode(r.values)}}")
+        "jump" => ("Page.navigateToHistoryEntry","{\"entryId\":$x}")
+        "shot" => ("Page.captureScreenshot", r#"{"format":"png"}"#)
+        "whole" => ("Page.captureScreenshot", r#"{"format":"png","captureBeyondViewport":true}"#)
+        "pdf" => ("Page.printToPDF", r#"{"printBackground":true}"#)
+        "eval" => ("Runtime.evaluate","{\"expression\":$t,\"returnByValue\":true,\"awaitPromise\":true}")
+        "init" => ("Page.addScriptToEvaluateOnNewDocument","{\"source\":$t}")
+        "paste" => ("Input.insertText","{\"text\":$t}")
+        "dialog" => ("Page.handleJavaScriptDialog","{\"accept\":${x == 1},\"promptText\":$t}")
+        "mouse" => ("Input.dispatchMouseEvent","{\"type\":$t,\"x\":$x,\"y\":$y,\"button\":$a,\"buttons\":${if r.arg == "left" && r.text != "mouseReleased" { 1u64 } else { 0u64 }},\"clickCount\":${r.count},\"modifiers\":${r.mods},\"deltaX\":${r.dx},\"deltaY\":${r.dy}}")
+        "key" => ("Input.dispatchKeyEvent","{\"barcResult\":true,\"type\":${if y == 0 { "\"keyDown\"" } else { "\"keyUp\"" }},\"key\":$t,\"text\":$a,\"windowsVirtualKeyCode\":$x,\"modifiers\":${r.mods}}")
+        "saveSites" => ("Browser.barcSnapshot","{}")
+        "resumeSites" => ("Browser.barcRestore","{\"data\":$t}")
+        "downloadBytes" => ("Browser.setDownloadBehavior",r#"{"behavior":"barc","eventsEnabled":true}"#)
+        "cancelDownload" => ("Browser.cancelDownload","{\"guid\":$t}")
+        "upload" => ("DOM.barcUpload","{\"backendNodeId\":$x,\"values\":${std.json.encode(r.values)}}")
+        "downloads" => ("Browser.setDownloadBehavior","{\"behavior\":\"allow\",\"eventsEnabled\":true,\"downloadPath\":$t}")
+        "denyDownloads" => ("Browser.setDownloadBehavior",r#"{"behavior":"deny","eventsEnabled":true}"#)
+        "extensions" => ("Extensions.getExtensions","{}")
+        "load" => ("Extensions.loadUnpacked","{\"path\":$t}")
+        "remove" => ("Extensions.uninstall","{\"id\":$t}")
+        "cookies" => ("Network.clearBrowserCookies","{}")
+        "cache" => ("Network.clearBrowserCache","{}")
+        _ => return ""
+    }
+    let sid = if r.session == "" { "" } else { ",\"sessionId\":${std.json.encode(r.session)}" }
+    "{\"id\":${r.id},\"method\":\"$method\",\"params\":$params$sid}"
+}
+
+@export("barc_packet")
+pub fn wire(input: [u8], mut output: [u8]) -> u64 {
+    let r = std.json.decode<Request>(std.text.from_utf8_slice(input) ?? return 0) ?? return 0
+    answer(packet(r),mut output)
+}
+
+test "protocol protects URL and command boundaries" {
+    assert packet(Request { id:2, op:"go", text:"file:///tmp/test" }) == ""
+    let s = packet(Request { id:3, op:"eval", text:"a\"\nb", session:"s" })
+    assert (std.json.Value.parse(s)?).get_view("sessionId").is_some()
+    assert packet(Request { id:1, op:"mouse", text:"mouseMoved", x:42 }).contains("\"x\":42")
+}
+
+test "a child player asks for the renderer's iframe owner and box by value" {
+    let a=packet(Request{id:3,session:"s",op:"frameOwner",text:"frame\"9"})
+    assert a.contains("DOM.getFrameOwner") && a.contains("\"frameId\":\"frame\\\"9\"")
+    let b=packet(Request{id:4,session:"s",op:"frameBounds",x:456})
+    assert b.contains("DOM.getBoxModel") && b.contains("\"backendNodeId\":456")
+}

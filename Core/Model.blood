@@ -1,0 +1,441 @@
+namespace barc
+
+// IDs are stable across moves, sleeps, archive/restore and restarts.
+// 0 denotes no selection. A split is scoped to a Space.
+@derive(std.Json)
+struct Space {
+    id: u64
+    name: str
+    icon: str = ""
+    profile: u64 = 1
+    theme: u64 = 0
+    palette: Palette = Palette{}
+    active: u64 = 0
+    other: u64 = 0
+    vertical: bool = false
+    reversed: bool = false
+}
+@derive(std.Json)
+struct Tab {
+    id: u64
+    space: u64
+    kind: str = "page"
+    title: str
+    label: str = ""
+    url: str = ""
+    home: str = ""
+    body: str = ""
+    ownerProfile:u64 = 0
+    folder: str = ""
+    folderID: u64 = 0
+    rank: u64 = 0
+    zoom: u64 = 100
+    touched: u64 = 0
+    archived: u64 = 0
+    closeOrder: u64 = 0
+    favicon: str = ""
+    muted: bool = false
+    kept: bool = false
+    referrer: u64 = 0
+}
+@derive(std.Json)
+struct Visit { url: str, title: str, profile: u64, at: u64 }
+@derive(std.Json)
+struct Rule { profile:u64, kind:str, name:str, target:str }
+@derive(std.Json)
+struct State {
+    version: u64 = 1
+    settings: Settings = Settings{}
+    serial: u64 = 1
+    lastClose: u64 = 0
+    current: u64 = 1
+    spaces: Vec<Space> = [Space { id: 1, name: "Personal", icon:"🌱" }]
+    tabs: Vec<Tab> = []
+    groups: Vec<Group> = []
+    folderVersion: u64 = 0
+    folders: Vec<Folder> = []
+    folderCards: bool = false
+    showLoaded: bool = false
+    splitVersion: u64 = 0
+    morePanes: bool = false
+    splitGrid: bool = false
+    splitStacks: bool = true
+    visits: Vec<Visit> = []
+    boosts: Vec<Boost> = []
+    rules: Vec<Rule> = []
+    sidebar: bool = true
+    welcome: bool = true
+    search: str = "Google"
+    archiveHours: u64 = 12
+}
+@derive(std.Json)
+struct Action {
+    op: str
+    id: u64 = 0
+    text: str = ""
+    arg: str = ""
+    value: u64 = 0
+    peer: u64 = 0
+    now: u64 = 1
+    state: State = State {}
+    rows: Vec<Imported> = []
+    migration: Migration = Migration{}
+    payload: Option<Tab> = .None
+    protected: Vec<u64> = []
+}
+
+fn State.next(mut s: State) -> u64 { s.serial += 1; s.serial }
+
+fn State.index(s: State, id: u64) -> u64 {
+    for i in 0..s.spaces.len() { if s.spaces[i].id == id { return i } }
+    s.spaces.len()
+}
+fn State.available(s: State, i: u64, t: Tab) -> bool {
+    if t.archived != 0 || i >= s.spaces.len() { return false }
+    if s.spaces[i].id == t.space { return true }
+    let j = s.index(t.space)
+    t.rank == 2 && j < s.spaces.len() && s.spaces[i].profile == s.spaces[j].profile
+}
+fn State.has(s: State, i: u64, id: u64) -> bool {
+    for t in s.tabs { if t.id == id { return s.available(i, t) } }
+    false
+}
+fn State.repair(mut s: State) {
+    for i in 0..s.spaces.len() {
+        if !s.has(i,s.spaces[i].other) { s.spaces[i].other = 0 }
+        if s.spaces[i].active != 0 && !s.has(i,s.spaces[i].active) {
+            let best = s.spaces[i].other
+            if best == 0 {
+                let last = 0u64
+                for t in s.tabs {
+                    if t.space == s.spaces[i].id && t.archived == 0 && t.touched >= last {
+                        best = t.id
+                        last = t.touched
+                    }
+                }
+            }
+            s.spaces[i].active = best
+            s.spaces[i].other = 0
+        }
+        if s.spaces[i].other == s.spaces[i].active { s.spaces[i].other = 0 }
+        if s.spaces[i].other == 0 { s.spaces[i].reversed = false }
+    }
+    s.clean_groups()
+}
+fn State.select(mut s: State, id: u64, now: u64) {
+    let i = s.index(s.current)
+    for k in 0..s.tabs.len() {
+        if s.tabs[k].id != id || s.tabs[k].archived != 0 { continue }
+        let j = s.index(s.tabs[k].space)
+        if j >= s.spaces.len() { return }
+        if s.tabs[k].rank != 2 || s.spaces[i].profile != s.spaces[j].profile { i = j }
+        s.current = s.spaces[i].id
+        s.spaces[i].active = id
+        s.tabs[k].touched = now
+        return
+    }
+}
+
+fn is_url(u: str) -> bool { u.starts_with("https://") || u.starts_with("http://") }
+fn address(raw: str, engine: str) -> str {
+    let q = raw.trim()
+    if is_url(q) { return q }
+    if q == "" || q.ascii_lower_str().starts_with("pinote:") || q.ascii_lower_str().starts_with("easel:")
+        || q.ascii_lower_str().starts_with("cra-easel:") || q.ascii_lower_str().starts_with("barc-easel:")
+        || q.ascii_lower_str().starts_with("https://crabrowser.app/easel#") { return "" }
+    if !q.contains(" ") && !q.contains("\n") {
+        let host = q.split("/")[0].clone()
+        if host == "localhost" || host.starts_with("localhost:") || host.starts_with("127.") || host.starts_with("[::1]") { return "http://$q" }
+        if host.contains(".") && !host.contains("@") && !q.contains("://") && !host.starts_with(".") { return "https://$q" }
+    }
+    let base = match engine {
+        "DuckDuckGo" => "https://duckduckgo.com/?q="
+        "Bing" => "https://www.bing.com/search?q="
+        "Ecosia" => "https://www.ecosia.org/search?q="
+        _ => "https://www.google.com/search?q="
+    }
+    base.push(query_value(q))
+    base
+}
+
+fn query_value(q:str)->str {
+    let base=""
+    let hex = "0123456789ABCDEF"
+    for i in 0..q.len() {
+        let b = q.byte(i).to_u64()
+        if (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b is 45 | 46 | 95 | 126 {
+            base.push(q[i..i+1])
+        } else {
+            base.push("%")
+            let hi = b / 16
+            let lo = b % 16
+            base.push(hex[hi..hi+1])
+            base.push(hex[lo..lo+1])
+        }
+    }
+    base
+}
+
+fn State.open(mut s: State, a: Action) {
+    let kind = match a.op { "note" | "splitNote" => "note", "easel" => "easel", _ => "page" }
+    // An opener may create a live, initially empty document. Never resolve
+    // arbitrary schemes or search text for a target supplied by the engine.
+    if a.op=="adopt" && a.text!="about:blank" && !is_url(a.text) {return}
+    if kind=="note" && a.text!="" && !note_address(a.text) {return}
+    if kind=="easel" && a.text!="" && !board_address(a.text) {return}
+    let url = if a.op=="adopt" || kind=="note" || kind=="easel" {a.text.clone()} else if kind == "page" { address(a.text,s.search) } else { "" }
+    let ownerProfile=if kind=="note" || kind=="easel" {s.spaces[s.index(s.current)].profile} else {0u64}
+    if url == "" && kind == "page" { return }
+    let title = if a.op!="split" && a.arg != "" { a.arg.clone() } else if url != "" { url.clone() } else if kind == "note" { "Untitled Note" } else { "Untitled Easel" }
+    let id = s.next()
+    let rank = if a.op == "import" { std.num.min(a.value,2) } else { 0 }
+    let referrer=if a.peer!=0 && s.has(s.index(s.current),a.peer) {a.peer} else {0u64}
+    let tab=Tab { id, space: s.current, kind, title, url: url.clone(), home: url, rank, touched: a.now,referrer,ownerProfile }
+    if a.op!="import" && s.settings.enabled("newTabsTop",true) {
+        let placed=false
+        let list:Vec<Tab>=[]
+        for t in move std.mem.take(mut s.tabs) {
+            if !placed && t.space==s.current && t.archived==0 && t.rank==0 {
+                list.push(tab.clone())
+                placed=true
+            }
+            list.push(move t)
+        }
+        if !placed {list.push(move tab)}
+        s.tabs=move list
+    } else {s.tabs.push(move tab)}
+    let i = s.index(s.current)
+    if a.op == "background" || a.op == "import" { return }
+    if (a.op == "split" || a.op=="splitNote") && s.spaces[i].active != 0 {
+        // A note's caption is not a direction. Use the standard trailing pane.
+        if a.op=="splitNote" {s.join(i,id,"end",true)} else {s.join(i,id,a.arg,true)}
+    } else {
+        s.spaces[i].active = id
+    }
+}
+fn State.reorder(mut s: State, id: u64, before: u64) {
+    if id == before { return }
+    let moving: Option<Tab> = .None
+    for t in s.tabs { if t.id == id { moving = .Some(t.clone()) } }
+    let .Some(x) = move moving else { return }
+    let tabs: Vec<Tab> = []
+    let placed = false
+    for t in s.tabs {
+        if t.id == before && t.space == x.space && t.archived == 0 {
+            let copy = x.clone()
+            copy.rank = t.rank
+            copy.folder = t.folder.clone()
+            copy.folderID = t.folderID
+            tabs.push(move copy)
+            placed = true
+        }
+        if t.id != id { tabs.push(t.clone()) }
+    }
+    if placed { s.tabs = move tabs }
+}
+fn State.archive(mut s: State, a: Action) {
+    let shown=Set<u64>.new()
+    for w in s.spaces {
+        let _=shown.insert(w.active)
+        let k=s.group(w.id,w.active)
+        if k<s.groups.len() {for slot in s.groups[k].slots {let _=shown.insert(slot.tab)}}
+    }
+    for id in a.protected { let _=shown.insert(id) }
+    let hours:Map<u64,u64> = Map.new()
+    for w in s.spaces {
+        hours.insert(w.id,s.lifetime(w.profile))
+    }
+    for t in mut s.tabs {
+        if t.archived != 0 { continue }
+        let selected = shown.contains(t.id)
+        let span=hours.lookup(t.space) ?? s.archiveHours
+        let stale = archive_due(span,a.now,t.touched)
+        if (a.op == "expire" && !selected && stale && t.rank == 0 && t.kind == "page")
+           || (a.op == "clear" && t.space == s.current && t.rank == 0 && t.kind == "page")
+           || (a.op == "others" && t.space == s.current && t.rank == 0 && t.id != a.id && t.kind == "page")
+           || (a.op == "close" && t.id == a.id) {
+            t.archived = std.num.max(1,a.now)
+            s.lastClose += 1
+            t.closeOrder=s.lastClose
+        }
+    }
+}
+fn State.change(mut s: State, a: Action) {
+    let i = s.index(s.current)
+    if i == s.spaces.len() { return }
+    s.upgrade_pairs()
+    s.adopt_folders()
+    match a.op {
+        "linkNote" => s.link_note(a)
+        "linkEasel" | "deleteEasel" => s.board_change(a)
+        "keymap" => s.settings.assign(a.text)
+        "portrait" => s.settings.portrait(a)
+        "readerSetting" => s.settings.reading(a)
+        "dockIcon" => if a.text is "Original"|"Citrus"|"Violet"|"Lagoon"|"Slate"|"Rose" {s.settings.dockIcon=a.text.clone()}
+        "memberTint" => if a.value<4 {s.settings.memberTint=a.value}
+        "enroll" => if s.settings.memberSince==0 {s.settings.memberSince=a.now}
+        "memberName" => if a.text.len()<=240 { s.settings.memberName=a.text.trim() }
+        "windowOrder" => s.settings.window_order(a.text)
+        "importSelection" => s.import_selection(a)
+        "standalone"|"give"|"take"|"launchPins" => s.window_action(a,i)
+        "width"|"flag"|"recents"|"suggestions"|"sleepMinutes"|"keepSite"|"lifetime"|"profileName"|"siteProfile"|"remember"|"forget"|"deleteRoute"|"swapRoutes"|"route"|"defaultRoute"=>s.configure(a)
+        "start" => s.welcome = false
+        "sidebar" => s.sidebar = !s.sidebar
+        "search" => s.search = a.text.clone()
+        "archiveHours" => s.archiveHours = std.num.min(a.value,8760)
+        "clearHistory" => { let profile=s.spaces[i].profile; s.visits.retain { h => h.profile != profile }; s.settings.picks.retain { p => p.profile!=profile }; s.settings.catalogs.retain { c => c.profile!=profile } }
+        "theme"|"palette"|"spaceIcon"|"spaceBefore"|"spaceProfile"|"tabSize" => s.look(a,i)
+        "renameSpace" => if a.text != "" { s.spaces[i].name = a.text.clone() }
+        "stageSpace" => if s.index(a.id)<s.spaces.len() { s.current=a.id }
+        "space" => if s.index(a.id) < s.spaces.len() {
+            s.current = a.id
+            let j=s.index(a.id)
+            if s.spaces[j].active==0 && s.welcome==false {
+                for t in s.tabs {
+                    if t.space==a.id && t.archived==0 { s.spaces[j].active=t.id; break }
+                }
+            }
+        }
+        "newSpace" => {
+            let id = s.next()
+            let profile = if a.value == 0 { id } else { a.value }
+            let name = if a.text == "" { "Space $id" } else { a.text.clone() }
+            s.spaces.push(Space { id, name, profile, theme: s.spaces.len() % 8 })
+            s.current = id
+        }
+        "deleteSpace" => if s.spaces.len() > 1 {
+            let old = s.current
+            s.spaces.retain { w => w.id != old }
+            s.folders.retain { f=>f.space!=old }
+            s.current = s.spaces[0].id
+            for t in mut s.tabs {
+                if t.space == old { t.space = s.current; t.archived = a.now; t.folderID=0; t.folder="" }
+            }
+        }
+        "adopt" | "open" | "background" | "import" | "split" | "note" | "splitNote" | "easel" => s.open(a)
+        "separatePin" => s.separate_pin(a,i)
+        "choose" => s.select(a.id,a.now)
+        "returnLink" => s.return_link(i,a.id,a.now)
+        "flip" | "unsplit" | "pair" | "swap" | "detach" | "nextPane" | "previousPane"
+        | "balance" | "expand" | "paneLength" | "paneDepth" | "morePanes" | "splitGrid"
+        | "splitStacks" | "placePane" | "gridLength" | "gridDepth" => s.pane_action(a,i)
+        "folder" | "fileTab" | "newFolder" | "folderName" | "folderSymbol" | "folderSource"
+        | "duplicateFolder" | "moveFolder" | "nestFolder" | "unfolder" | "folderCards" | "showLoaded"
+            => s.organize(a)
+        "before" => s.reorder(a.id,a.value)
+        "keep" => {
+            for t in mut s.tabs {
+                if t.id==a.id && t.kind=="page" && t.archived==0 {t.kept=a.value!=0}
+            }
+        }
+        "shelve" | "unload" => {
+            s.detach(0,a.id)
+            for t in mut s.tabs {
+                if t.id == a.id && t.kind=="page" && t.rank>0 && a.op=="shelve" {
+                    t.url=t.home.clone()
+                }
+            }
+            for j in 0..s.spaces.len() {
+                if s.spaces[j].other==a.id {s.spaces[j].other=0}
+                if s.spaces[j].active!=a.id {continue}
+                let replacement=s.spaces[j].other
+                if replacement==0 && a.value!=a.id && s.has(j,a.value){replacement=a.value}
+                s.spaces[j].active=replacement
+                s.spaces[j].other=0
+            }
+        }
+        "close" | "expire" | "clear" | "others" => s.archive(a)
+        "reopen" | "restore" => {
+            let id = a.id
+            if a.op == "reopen" {
+                let last = 0u64
+                let order=0u64
+                for t in s.tabs {
+                    if t.archived==0 || s.spaces[s.index(t.space)].profile!=s.spaces[i].profile {continue}
+                    if t.archived>last || (t.archived==last && t.closeOrder>=order) {
+                        last=t.archived
+                        order=t.closeOrder
+                        id=t.id
+                    }
+                }
+            }
+            for t in mut s.tabs { if t.id == id { t.archived = 0 } }
+            s.select(id,a.now)
+        }
+        "alias" | "block" | "keyword" => {
+            let profile=s.spaces[i].profile
+            let key=a.text.trim().ascii_lower_str()
+            if key=="" || key.contains(" ") { return }
+            if a.arg!="" && a.op=="keyword" && (!is_url(a.arg) || !a.arg.contains("%s")) {return}
+            if a.arg!="" && a.op=="alias" && !is_url(a.arg) { return }
+            s.rules.retain { r => r.kind!=a.op || r.name!=key || r.profile!=profile }
+            if a.arg!="" {s.rules.push(Rule{profile,kind:a.op.clone(),name:key,target:a.arg.clone()})}
+        }
+        "boost" | "newBoost" | "saveBoost" | "installBoost" | "deleteBoost" => {
+            let profile=s.spaces[i].profile
+            s.style(a,profile)
+        }
+        "duplicate" => {
+            for j in 0..s.tabs.len() {
+                if s.tabs[j].id == a.id {
+                    let t = s.tabs[j].clone()
+                    t.id = s.next()
+                    t.touched = a.now
+                    t.space = s.current
+                    t.archived = 0
+                    s.spaces[i].active = t.id
+                    s.tabs.push(move t)
+                    break
+                }
+            }
+        }
+        _ => {
+            for j in 0..s.tabs.len() {
+                if s.tabs[j].id != a.id { continue }
+                match a.op {
+                    "rename" => s.tabs[j].label = a.text.clone()
+                    "body" => s.tabs[j].body = a.text.clone()
+                    "favicon" => if a.arg==s.tabs[j].url && a.text.len()<16384 {
+                        s.tabs[j].favicon=a.text.clone()
+                    }
+                    "title" => if a.text != "" { s.tabs[j].title = a.text.clone() }
+                    "mute" => s.tabs[j].muted = !s.tabs[j].muted
+                    "zoom" => s.tabs[j].zoom = std.num.clamp(a.value,25,500)
+                    "rank" => {
+                        s.tabs[j].rank = std.num.min(a.value,2)
+                        s.tabs[j].folder = ""
+                        s.tabs[j].folderID = 0
+                        if a.value > 0 { s.tabs[j].home = s.tabs[j].url.clone() }
+                    }
+                    "move" => if s.index(a.value) < s.spaces.len() {
+                        s.tabs[j].space = a.value
+                        s.tabs[j].folder = ""
+                        s.tabs[j].folderID = 0
+                    }
+                    "navigate" | "loaded" => {
+                        let url = if a.op == "navigate" { address(a.text,s.search) } else { a.text.clone() }
+                        if !is_url(url) || s.tabs[j].kind != "page" { break }
+                        s.tabs[j].url = url.clone()
+                        if a.arg != "" { s.tabs[j].title = a.arg.clone() }
+                        if a.op == "loaded" {
+                            let k = s.index(s.tabs[j].space)
+                            if k >= s.spaces.len() { break }
+                            let profile = s.spaces[k].profile
+                            s.visits.retain { h => h.url != url || h.profile != profile }
+                            s.visits.push(Visit { url, title: s.tabs[j].title.clone(), profile, at: a.now })
+                            if s.visits.len() > 2000 { s.visits = s.visits.slice(1,s.visits.len()) }
+                        }
+                    }
+                    _ => {}
+                }
+                break
+            }
+        }
+    }
+    if a.op != "import" && a.op != "background" { s.repair() }
+}
+fn apply(a: Action) -> State {
+    let s = a.state.clone()
+    s.change(a)
+    s
+}

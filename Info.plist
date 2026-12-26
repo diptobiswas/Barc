@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>NSLocalNetworkUsageDescription</key><string>Allow peer connections to other devices for the website you approved.</string>
+<key>CFBundleName</key><string>Barc</string>
+<key>CFBundleDisplayName</key><string>Barc</string>
+<key>CFBundleExecutable</key><string>Barc</string>
+<key>CFBundleIdentifier</key><string>com.dipto.studio.barc</string>
+<key>CFBundleIconFile</key><string>Barc.icns</string>
+<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleShortVersionString</key><string>0.1.7</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>Web address</string>
+<key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array>
+</dict><dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>Barc Boost</string>
+<key>CFBundleURLSchemes</key><array><string>barc-boost</string></array>
+</dict><dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>Barc Easel</string>
+<key>CFBundleURLSchemes</key><array><string>barc-easel</string></array>
+</dict></array>
+<key>NSUserActivityTypes</key><array><string>NSUserActivityTypeBrowsingWeb</string></array>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Web page</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string><string>public.svg-image</string><string>public.plain-text</string></array>
+</dict></array>
+<key>NSAppleScriptEnabled</key><true/>
+<key>OSAScriptingDefinition</key><string>Barc.sdef</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

@@ -1,0 +1,24 @@
+--- a/pkg/app/pool.blood
++++ b/pkg/app/pool.blood
+@@ -121,8 +121,21 @@
+     // Through /proc the kernel starts the very file we run, even if an upgrade has replaced it on disk.
+     let exe: str = if !own { program.clone() } else if std.os.target() is .Linux { "/proc/self/exe" } else { std.sys.Process.self_path() ?? "" }
+     let (ours, theirs) = std.os.unix_pair()?
++    // The front owns both event directions. One large command crossing a
++    // screen frame must never park it in send(2) while the page waits for it
++    // to drain the other direction. On macOS mark the descriptor itself,
++    // even for partial writes. Only the parent end is nonblocking.
++    let failure: i32 = try {
++        if std.os.target() is .MacOs { std.os.set_nonblocking(ours)? }
++        0
++    } catch { std.os.Errno { code } => code }
+     let our_raw = std.os.into_raw(move ours)
+     let their_raw = std.os.into_raw(move theirs)
++    if failure != 0 {
++        let _ = Sys.close(our_raw)
++        let _ = Sys.close(their_raw)
++        fail std.os.Errno { code: failure }
++    }
+     let actions = std.sys.SpawnActions { words: [0; 12] }
+     let pid = std.sys.SpawnPid { value: 0 }
+     let rc = std.sys.ProcSys.actions_init(mut actions)

@@ -1,0 +1,8 @@
+{
+  "height" : 1600,
+  "identical_pixels" : 3170380,
+  "max_channel_difference_at_most_5" : 3974084,
+  "mean_absolute_8bit_channel_error" : 2.1772268066406251,
+  "total_pixels" : 4096000,
+  "width" : 2560
+}
